@@ -1,0 +1,282 @@
+{
+ "version": 1,
+ "title": "Data Engineering Roadmap",
+ "summary": "An Obsidian study vault: a 12-month, five-phase data engineering curriculum with lessons, portfolio projects, certifications and interview prep, tracked from a Home dashboard.",
+ "nodes": [
+  {
+   "id": "learner",
+   "label": "Learner",
+   "kind": "actor",
+   "layer": "frontend",
+   "detail": "The person studying to become a job-ready data engineer.",
+   "file": ""
+  },
+  {
+   "id": "doc.home",
+   "label": "Home dashboard",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Quick links, current sprint, weekly time plan and milestone gates.",
+   "file": "00 - Dashboard/Home.md"
+  },
+  {
+   "id": "doc.roadmap",
+   "label": "Master Roadmap and plan",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Master roadmap, 12 month plan and weekly study system.",
+   "file": "01 - Roadmap/Master Roadmap.md"
+  },
+  {
+   "id": "doc.p1",
+   "label": "Phase 1 Foundations",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Linux, Git, Python and SQL lessons.",
+   "file": "01 - Roadmap/Phase 1 - Foundations.md"
+  },
+  {
+   "id": "doc.p2",
+   "label": "Phase 2 Storage and ELT",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Databases, data modeling, dbt and warehousing lessons.",
+   "file": "01 - Roadmap/Phase 2 - Storage & ELT.md"
+  },
+  {
+   "id": "doc.p3",
+   "label": "Phase 3 Scale and Streaming",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Lakehouse, Spark, Airflow and Kafka lessons.",
+   "file": "01 - Roadmap/Phase 3 - Scale & Streaming.md"
+  },
+  {
+   "id": "doc.p4",
+   "label": "Phase 4 Cloud and DevOps",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Cloud, Docker, Terraform and CI/CD plus data quality and governance lessons.",
+   "file": "01 - Roadmap/Phase 4 - Cloud & DevOps.md"
+  },
+  {
+   "id": "doc.p5",
+   "label": "Phase 5 Systems and Career",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "System design, projects, certifications and interview preparation.",
+   "file": "01 - Roadmap/Phase 5 - Systems & Career.md"
+  },
+  {
+   "id": "doc.lessons",
+   "label": "Lesson notes",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "About 137 lessons in topic folders 02 to 17, coded like SQL-07 or KFK-05.",
+   "file": "02 - Foundations/LNX-01 - Shell Navigation and Permissions.md"
+  },
+  {
+   "id": "doc.projects",
+   "label": "Portfolio projects",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Five capstone projects, each with README, Architecture and Verification Checklist.",
+   "file": "18 - Projects/Project Index.md"
+  },
+  {
+   "id": "doc.certs",
+   "label": "Certifications",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Certification tracker plus AWS, Databricks and Fabric guides.",
+   "file": "19 - Certifications/Certification Tracker.md"
+  },
+  {
+   "id": "doc.interview",
+   "label": "Interview prep",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Roadmap, job-ready checklist, SQL drills, STAR stories and portfolio playbook.",
+   "file": "20 - Interview Preparation/Interview Roadmap.md"
+  },
+  {
+   "id": "doc.log",
+   "label": "Daily log and reviews",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Daily log, weekly review and skill matrix the learner updates.",
+   "file": "00 - Dashboard/Daily Log.md"
+  },
+  {
+   "id": "cfg.templates",
+   "label": "Templates",
+   "kind": "config",
+   "layer": "backend",
+   "detail": "Lesson, weekly, monthly, project and resource note templates.",
+   "file": "99 - Templates/Lesson Template.md"
+  },
+  {
+   "id": "doc.resources",
+   "label": "Resource library",
+   "kind": "config",
+   "layer": "backend",
+   "detail": "Books, official docs, practice platforms and software setup.",
+   "file": "21 - Resources/Resource Library.md"
+  },
+  {
+   "id": "ext.obsidian",
+   "label": "Obsidian",
+   "kind": "external",
+   "layer": "external",
+   "detail": "The note app that opens the vault and resolves wikilinks.",
+   "file": ""
+  }
+ ],
+ "edges": [
+  {
+   "from": "learner",
+   "to": "doc.home",
+   "label": "opens"
+  },
+  {
+   "from": "learner",
+   "to": "ext.obsidian",
+   "label": "uses"
+  },
+  {
+   "from": "ext.obsidian",
+   "to": "doc.home",
+   "label": "renders"
+  },
+  {
+   "from": "doc.home",
+   "to": "doc.roadmap",
+   "label": "links"
+  },
+  {
+   "from": "doc.roadmap",
+   "to": "doc.p1",
+   "label": "phase 1"
+  },
+  {
+   "from": "doc.p1",
+   "to": "doc.p2",
+   "label": "then"
+  },
+  {
+   "from": "doc.p2",
+   "to": "doc.p3",
+   "label": "then"
+  },
+  {
+   "from": "doc.p3",
+   "to": "doc.p4",
+   "label": "then"
+  },
+  {
+   "from": "doc.p4",
+   "to": "doc.p5",
+   "label": "then"
+  },
+  {
+   "from": "doc.p1",
+   "to": "doc.lessons",
+   "label": "lists lessons"
+  },
+  {
+   "from": "doc.p2",
+   "to": "doc.lessons",
+   "label": "lists lessons"
+  },
+  {
+   "from": "doc.p3",
+   "to": "doc.lessons",
+   "label": "lists lessons"
+  },
+  {
+   "from": "doc.p4",
+   "to": "doc.lessons",
+   "label": "lists lessons"
+  },
+  {
+   "from": "doc.p3",
+   "to": "doc.projects",
+   "label": "gate: projects 2, 3"
+  },
+  {
+   "from": "doc.p5",
+   "to": "doc.projects",
+   "label": "capstone"
+  },
+  {
+   "from": "doc.p4",
+   "to": "doc.certs",
+   "label": "earns cert"
+  },
+  {
+   "from": "doc.p5",
+   "to": "doc.interview",
+   "label": "prepares"
+  },
+  {
+   "from": "doc.home",
+   "to": "doc.log",
+   "label": "tracks"
+  },
+  {
+   "from": "doc.lessons",
+   "to": "doc.log",
+   "label": "logged in"
+  },
+  {
+   "from": "cfg.templates",
+   "to": "doc.lessons",
+   "label": "shapes"
+  },
+  {
+   "from": "doc.lessons",
+   "to": "doc.resources",
+   "label": "cites"
+  },
+  {
+   "from": "doc.home",
+   "to": "doc.certs",
+   "label": "links"
+  }
+ ],
+ "flows": [
+  {
+   "name": "Weekly study loop",
+   "steps": [
+    "learner",
+    "doc.home",
+    "doc.log",
+    "doc.lessons"
+   ]
+  },
+  {
+   "name": "Walk the 12 month plan",
+   "steps": [
+    "learner",
+    "doc.home",
+    "doc.roadmap",
+    "doc.p1",
+    "doc.p2",
+    "doc.p3",
+    "doc.p4",
+    "doc.p5"
+   ]
+  },
+  {
+   "name": "Get job-ready",
+   "steps": [
+    "learner",
+    "doc.home",
+    "doc.certs",
+    "doc.p4",
+    "doc.p5",
+    "doc.interview"
+   ]
+  }
+ ]
+}
