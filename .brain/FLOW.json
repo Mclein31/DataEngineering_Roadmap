@@ -130,6 +130,22 @@
    "layer": "external",
    "detail": "The note app that opens the vault and resolves wikilinks.",
    "file": ""
+  },
+  {
+   "id": "dec.gate1",
+   "label": "Gate 1 passed?",
+   "kind": "decision",
+   "layer": "frontend",
+   "detail": "Milestone Gate 1 (Foundations and SQL mastery, exit month 3) must be ticked on the Home tracker before Phase 2.",
+   "file": "00 - Dashboard/Home.md"
+  },
+  {
+   "id": "dec.jobready",
+   "label": "Job-ready 30/30?",
+   "kind": "decision",
+   "layer": "frontend",
+   "detail": "Milestone Gate 5 requires 100 percent of the 30-point Job-Ready Checklist passed before interviews.",
+   "file": "20 - Interview Preparation/Job-Ready Checklist.md"
   }
  ],
  "edges": [
@@ -157,11 +173,6 @@
    "from": "doc.roadmap",
    "to": "doc.p1",
    "label": "phase 1"
-  },
-  {
-   "from": "doc.p1",
-   "to": "doc.p2",
-   "label": "then"
   },
   {
    "from": "doc.p2",
@@ -214,11 +225,6 @@
    "label": "earns cert"
   },
   {
-   "from": "doc.p5",
-   "to": "doc.interview",
-   "label": "prepares"
-  },
-  {
    "from": "doc.home",
    "to": "doc.log",
    "label": "tracks"
@@ -242,6 +248,36 @@
    "from": "doc.home",
    "to": "doc.certs",
    "label": "links"
+  },
+  {
+   "from": "doc.p1",
+   "to": "dec.gate1",
+   "label": "exit month 3"
+  },
+  {
+   "from": "dec.gate1",
+   "to": "doc.p2",
+   "label": "yes"
+  },
+  {
+   "from": "dec.gate1",
+   "to": "doc.p1",
+   "label": "no: keep studying"
+  },
+  {
+   "from": "doc.p5",
+   "to": "dec.jobready",
+   "label": "checklist"
+  },
+  {
+   "from": "dec.jobready",
+   "to": "doc.interview",
+   "label": "yes"
+  },
+  {
+   "from": "dec.jobready",
+   "to": "doc.p5",
+   "label": "no: keep studying"
   }
  ],
  "flows": [
@@ -261,6 +297,7 @@
     "doc.home",
     "doc.roadmap",
     "doc.p1",
+    "dec.gate1",
     "doc.p2",
     "doc.p3",
     "doc.p4",
@@ -275,6 +312,7 @@
     "doc.certs",
     "doc.p4",
     "doc.p5",
+    "dec.jobready",
     "doc.interview"
    ]
   }
