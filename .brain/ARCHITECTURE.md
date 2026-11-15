@@ -2,7 +2,7 @@
 type: project-brain
 title: Data Engineering Roadmap — Architecture & Design
 project: DataEngineering_Roadmap
-last_updated: 2026-09-23
+last_updated: 2026-11-15
 ---
 
 # 🏛️ Vault Architecture & Knowledge Design
@@ -42,7 +42,7 @@ aliases:
   - LNX-01
 ---
 ```
-### Required Sections:
+### Required Sections (all 137 lessons comply, verified 2026-11-15):
 1. `## Status`: Checkbox tracker (`Not Started`, `In Progress`, `Completed`)
 2. `## Objective`: Measurable technical capability
 3. `## Concepts`: In-depth theoretical and low-level mechanics
@@ -59,3 +59,7 @@ aliases:
 - **Programming & Analysis**: Python 3.12+, uv package manager, Polars, DuckDB, PyArrow, Pytest
 - **Orchestration & Streaming**: Apache Airflow 3.x, Apache Kafka 4.0 (KRaft mode)
 - **Transformation & Lakehouse**: dbt-core, Apache Iceberg, Delta Lake UniForm, Apache Spark 4.0
+
+## 4. Repository Layout
+- The repo root is the vault: 23 content folders, `.obsidian/` (workspace state files gitignored), `.brain/` (this operational layer) and `.gitignore`.
+- `.brain/FLOW.json` is the project map used by Jarviee Project Maps.

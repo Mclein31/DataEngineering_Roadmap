@@ -2,10 +2,18 @@
 type: project-brain
 title: Data Engineering Roadmap — Changelog
 project: DataEngineering_Roadmap
-last_updated: 2026-09-23
+last_updated: 2026-11-15
 ---
 
 # 📜 Data Engineering Roadmap — Changelog
+
+## 2026-11-15 — Brain cleanup
+- Verified counts against the vault: 186 Markdown files, 137 lessons (all with the 9 required sections), 14 Mermaid diagrams. Corrected the directory count (23, not 22) and the wikilink count (903 after the 2026-11-09 resource links; 12 intentional example links do not resolve).
+- Added study progress (not started) to `PROJECT_CONTEXT.md` and a repository-layout section to `ARCHITECTURE.md`.
+- Created `DECISIONS.md` (curriculum paradigm moved from `PROJECT_CONTEXT.md` with original wording, plus vanilla-Markdown and macOS-first decisions), `NOTES.md` (link-audit gotchas) and a one-line `TODO.md`. FLOW.json validated, no changes.
+
+## 2026-11-09 — Study resources linked (from git log)
+- **Changed**: Linked study resources from the weekly plan (`Home.md`), the five project READMEs and `Resource Library.md` (`5c28148`).
 
 ## [1.0.1] - 2026-09-23
 ### Changed

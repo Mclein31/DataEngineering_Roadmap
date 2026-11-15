@@ -10,7 +10,7 @@ tags:
   - obsidian
   - curriculum
   - production
-last_updated: 2026-09-23
+last_updated: 2026-11-15
 ---
 
 # 🛠️ Data Engineering Master Roadmap — Project Context
@@ -23,26 +23,24 @@ The vault is built strictly in **Vanilla Markdown** for Obsidian, with zero requ
 ---
 
 ## 🎯 Current Status
-- **Vault Status**: `100% Production Ready`
-- **Total Markdown Files**: 186
-- **Total Curriculum Lessons**: 137 / 137 fully developed
+- **Vault Status**: `100% Production Ready` (built 2026-09-23; study resources linked from the weekly plan and project READMEs on 2026-11-09)
+- **Study Progress**: Not started. No lesson `## Status` box is ticked; the Home dashboard sprint is set to Phase 1, Month 1, Week 1.
+- **Total Markdown Files**: 186 (excluding `.brain/`)
+- **Total Curriculum Lessons**: 137 / 137 fully developed; all 137 have the 9 required sections (verified 2026-11-15)
 - **Portfolio Capstone Projects**: 5 standalone production architectures with README, Architecture, and Verification Checklists
 - **Mermaid Architectural Diagrams**: 14 diagrams (including all 9 core curriculum diagrams)
-- **Bidirectional Wikilinks**: 891 links with 100% resolution (0 broken references)
-- **Placeholders**: 0 (zero TODO, TBD, or missing sections)
+- **Wikilinks**: 903 as of 2026-11-15 (891 at the 2026-09-23 build). All resolve except 12 intentional example links in templates and dashboard logs (see [[NOTES]]).
+- **Placeholders**: No TODO/TBD markers or missing sections. Template files contain example links by design.
+- **Repository**: Local git repo (no remote recorded in the brain). This project *is* the Obsidian vault; there is no application code.
 
 ---
 
 ## 💻 Technical Foundation & 2026 Modern Paradigm
-1. **Modern ELT (dbt + DuckDB) Precedes Distributed Spark**: Single-node processing (DuckDB, Polars) handles sub-terabyte workloads with 90% less infrastructure overhead.
-2. **Open Table Formats (Apache Iceberg) Before Distributed Compute**: Understanding metadata trees (snapshots, manifests, manifest lists) makes Spark partition tuning and write modes intuitive.
-3. **Kafka KRaft Exclusivity**: Apache Kafka 4.0 removed ZooKeeper; event architectures are taught purely under KRaft metadata consensus.
-4. **Airflow 3.x Asset-Centric Scheduling**: Replaces deprecated cron execution dates with event-driven `@asset` data dependencies and the TaskFlow API.
-5. **Decoupled Local Infrastructure**: LocalStack and MinIO emulate AWS APIs locally with zero cloud spend.
+The curriculum's ordering and tooling choices (single-node ELT before Spark, Iceberg before distributed compute, Kafka KRaft only, Airflow 3.x assets, local AWS emulation, macOS-first) are recorded with their rationale in [[DECISIONS]].
 
 ---
 
-## 📂 Vault Hierarchy (22 Root Directories)
+## 📂 Vault Hierarchy (23 Root Directories: `00`–`21` plus `99`)
 - `00 - Dashboard`: Command Center (`Home.md`), `Daily Log.md`, `Weekly Review.md`, `Skill Matrix.md`
 - `01 - Roadmap`: Master Roadmap, 12-Month Plan, Weekly Study System, Phase 1–5 Guides
 - `02 - Foundations`: POSIX CLI, Streams, Bash, Git internals (10 lessons)
