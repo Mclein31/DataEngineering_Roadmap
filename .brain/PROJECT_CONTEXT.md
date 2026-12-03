@@ -28,14 +28,14 @@ This project has two parts that share one repository:
 
 ## 🎯 Current Status
 - **Vault**: `100% Production Ready` (built 2026-09-23; study resources linked from the weekly plan and project READMEs on 2026-11-09). 186 Markdown files (excluding `.brain/` and `academy/`), 137 lessons with the 9 required sections (verified 2026-11-15), 5 capstone project specs, 14 Mermaid diagrams, 903 wikilinks (12 intentional example links do not resolve, see [[NOTES]]).
-- **Academy**: first build complete and committed on 2026-12-03 (all under `academy/`). Counts below were taken from `src/content` and from `npx vite-node scripts/validate-content.ts` on 2026-12-03:
-  - **9 phases, 40 modules, 149 lessons** (about 201,000 words of lesson text). Lesson tiers: 112 `browser`, 16 `local`, 14 `container`, 7 `cloud`.
-  - **1,217 questions**: 568 inline, 467 end-of-module, 182 phase-exam.
-  - **315 curriculum exercises** (154 SQL, 134 Python, 27 CLI): 254 inside lessons, 35 module assignments, 26 phase-exam exercises. Plus **18 project autogrades**, one per project.
-  - **18 projects** (5 beginner, 6 intermediate, 7 advanced; tiers: 7 `local`, 6 `container`, 3 `cloud`, 2 `browser`), each with starter files, tasks, rubric and an autograde.
+- **Academy**: first build committed 2026-12-03, follow-up round (open items from the first build) committed the same day; all under `academy/`. Counts were taken from `src/content` and from the validators on 2026-12-03:
+  - **9 phases, 40 modules, 153 lessons** (about 239,000 words of teaching text, counting text and callout blocks; no lesson under 1,200 words, 65 between 1,200 and 1,500). Lesson tiers: 115 `browser`, 17 `local`, 14 `container`, 7 `cloud`.
+  - **1,396 questions**: 704 inline, 494 end-of-module, 198 phase-exam. No bundled quiz is left.
+  - **335 curriculum exercises**: 274 inside lessons, 35 module assignments, 26 phase-exam exercises. Plus **18 project autogrades**, one per project: **353 graded items** (175 SQL, 151 Python, 27 CLI).
+  - **18 projects** (5 beginner, 6 intermediate, 7 advanced; tiers: 7 `local`, 6 `container`, 3 `cloud`, 2 `browser`), each with starter files, tasks, rubric and an autograde. Local S3 is RustFS (`rustfs/rustfs:1.0.7`) throughout.
   - **50 verified credentials** (25 free, 7 affordable, 18 paid), all with `costVerifiedOn` 2026-12-02.
-  - **Behavioural validation: 333 / 333 exercises and autogrades OK** (starter fails, solution scores 1; 129 s). 17 Vitest test files cover engines, state/sync, content structure, PWA registration and UI models.
-  - **Bundle** (last `dist/` build, 2026-12-03): initial JS `index` chunk about 103 KB gzip (budget 250 KB); lazy `content` chunk about 1.49 MB gzip (4.6 MB raw); PGlite `pglite.wasm` 9.5 MB + `pglite.data` 6.3 MB fetched once on first SQL use.
+  - **Validation (2026-12-03)**: `npm run validate:content` 350 ok, 0 failed, 3 skipped of 353 (pydantic, polars and duckdb exercises; the host CPython lacks the packages). `npm run validate:pyodide` 151 of 151 Python items on the app's real runtime (about 12 s). `npx vitest run` 20 files, 299 tests. `npm run test:e2e` 11 of 11 (Playwright, Chromium, production build). `npx tsc -b` clean.
+  - **Bundle** (`vite build`, 2026-12-03): entry chunk 104 KB gzip (budget 250 KB); lazy `content` chunk 5.0 MB raw, 1.63 MB gzip (kept as one chunk, measured); PGlite `pglite.wasm` 9.5 MB + `pglite.data` 6.3 MB fetched once on first SQL use. Offline priming downloads about 53 MB (about 210 MB stored).
 - **Study Progress**: Not started in the vault: no lesson `## Status` box is ticked and the Home dashboard sprint is Phase 1, Month 1, Week 1. Academy progress lives in the browser's IndexedDB (per browser profile), not in the repo, so this brain cannot see it.
 - **Repository**: Local git repo (no remote recorded in the brain). The `.gitignore` excludes `academy/node_modules/` and `academy/dist/`.
 
@@ -45,13 +45,16 @@ This project has two parts that share one repository:
 From `academy/` (Node 20+; details and per-OS Node install in `academy/README.md`):
 ```bash
 npm install
-npm run dev        # Vite dev server, usually http://localhost:5173
-npm run build && npm run preview   # production bundle + service worker (offline needs this, not dev)
-npm test           # Vitest suites
+npm run build      # tsc -b && vite build
+npm run preview    # http://localhost:4173, daily use: the service worker and offline mode only work in production builds
+npm run dev        # http://localhost:5173, development only (no service worker)
+npm test           # Vitest suites (npx vitest run)
 npm run typecheck  # tsc -b
-npx vite-node scripts/validate-content.ts   # behavioural exercise validation, about 2 min
+npm run validate:content   # behavioural exercise validation on host python3, about 2 min
+npm run validate:pyodide   # all Python items on Pyodide 0.27.2, about 12 s (first run downloads Pyodide)
+npm run test:e2e           # Playwright, Chromium, against the production build; Python tests need internet
 ```
-Use a Chromium browser if you want the one-click sync file (File System Access API); Firefox and Safari use Export / Import JSON. Visit once online and open a Python exercise so the service worker caches Pyodide before going offline.
+Progress lives in the browser's IndexedDB for that exact origin (browser + host + port), so `localhost:4173` and `localhost:5173` are separate; move it with Export / Import or the sync file. Use a Chromium browser for the one-click sync file (File System Access API); Firefox and Safari use Export / Import JSON. To use it offline, open Profile → Settings → Offline use → Make available offline once while online.
 
 ## 🗺️ Where Things Are
 | What | Path |
@@ -66,8 +69,10 @@ Use a Chromium browser if you want the one-click sync file (File System Access A
 | Projects, credentials | `academy/src/content/projects/`, `academy/src/content/credentials.ts` |
 | Progress store, SM-2 review, achievements, sync | `academy/src/state/` |
 | Design tokens (from the AdvanCare website) and fonts | `academy/src/styles/tokens.css`, `academy/src/assets/fonts/` |
-| Research and audits (curriculum blueprint, sources, credentials, three content audits) | `academy/research/` |
-| Content validation | `academy/src/content/content.test.ts` (structure), `academy/scripts/validate-content.ts` (behaviour), `academy/scripts/README.md` |
+| Research and audits (curriculum blueprint, sources, credentials, audits for all nine phases, `STORAGE_STATUS.md`) | `academy/research/` |
+| Content validation | `academy/src/content/content.test.ts` (structure), `academy/scripts/validate-content.ts` (behaviour, host Python), `academy/scripts/validate-pyodide.ts` (Python on Pyodide), `academy/scripts/README.md` |
+| Browser e2e tests | `academy/e2e/` (`npm run test:e2e`) |
+| Offline priming | `academy/src/pwa/offline.ts`, `OfflinePanel.tsx` |
 
 ---
 

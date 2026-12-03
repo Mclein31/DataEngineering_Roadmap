@@ -291,6 +291,66 @@ Schemas *always* change — PineCart adds a \`coupon_code\` field or retires an 
 
 Avro also allows safe **type promotion** when reading (for example reading an old \`int\` as a \`long\`, \`float\` or \`double\`), while rejecting incompatible changes like changing \`string\` to \`int\`. You will implement a schema-evolution compatibility checker in this module's assignment.
 
+### Schema evolution beyond Avro: names, positions and IDs
+
+Avro has a writer schema and a reader schema to compare. Plain files and tables do not, so what survives a schema change depends on **how a reader finds a column**:
+
+| Reader finds a column by… | Formats | Adding a column | Renaming a column | Reordering columns |
+|---|---|---|---|---|
+| **Position** | CSV without a header contract | Silent shift if added in the middle | Invisible (and meaning may change) | Silently wrong data |
+| **Name** | JSON, Avro, Parquet in a plain folder | Old files read the new column as NULL (or its default) | The old name no longer matches: **NULLs**, no error | Harmless |
+| **Unique column ID** | Apache Iceberg tables | Safe, metadata only | Safe: the ID stays the same | Safe |
+
+Apache Iceberg's documentation makes the last row explicit: schema updates (add, drop, rename, widen a type, reorder) are *metadata changes* that rewrite no data files, because each column is tracked by a unique ID and added columns never read values from another column.
+
+In a **plain folder of Parquet files** each file carries its own schema, so a table spanning old and new files must be reconciled at read time (Spark's \`mergeSchema\` option, DuckDB's \`union_by_name = true\`, which fills missing columns with NULL). It works, but nothing stops two writers from drifting apart, which is why teams move shared data to a table format or a schema registry.
+
+Rules of thumb that hold in almost every system:
+
+- **Adding a nullable column (or one with a default) is safe.** Everything else needs a plan.
+- **Widening a type is safe, narrowing is not.** Avro promotes \`int\` to \`long\`, \`float\` or \`double\`, and \`long\` to \`float\` or \`double\` (note that \`long\` to \`float\` can lose precision), but you cannot read a \`long\` as an \`int\`. Iceberg allows widening, not narrowing.
+- **Never rename in place in a name-matched format.** Use *expand and contract*: add the new column, populate both, migrate every reader, and only then drop the old one.
+- **The schema cannot see a change of meaning.** If \`amount\` silently switches from cents to euros, every type check passes and every total is wrong by 100x. That is a job for the data contract in Module 4, not for the file format.
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p4-q-evo-rename-parquet',
+          prompt: 'A column `amount` is renamed to `total` in new Parquet files written to the same folder. A reader that selects `total` over old and new files together will most likely see…',
+          options: [
+            'The correct values for all files, because Parquet tracks renames',
+            'NULL for every row from the old files, with no error, because Parquet files in a plain folder are matched by column name',
+            'An error that stops the query',
+            'The old values converted automatically',
+          ],
+          answer: 1,
+          explanation:
+            'Plain Parquet matches by name. Old files have no `total` column, so a union-by-name read fills it with NULL. Iceberg avoids this because it tracks columns by ID, but in a bare folder you need expand-and-contract or a backfill.',
+          tags: ['schema-evolution', 'parquet'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p4-q-evo-safe-changes',
+          prompt: 'Which change is generally SAFE for readers of existing data?',
+          options: [
+            'Narrowing `long` to `int`',
+            'Adding a nullable column (or one with a default) at the end',
+            'Renaming a column in a name-matched format',
+            'Changing `amount` from cents to euros but keeping the type',
+          ],
+          answer: 1,
+          explanation:
+            'Old data simply has no value for the new column (NULL or the default). Narrowing can overflow, renaming breaks name matching, and a change of unit passes every type check while corrupting every total.',
+          tags: ['schema-evolution', 'compatibility'],
+        },
+      ],
+    },
+    {
+      type: 'text',
+      md: md`
 ## Columnar binary: Apache Parquet (and Apache ORC)
 
 For analytical queries — scanning millions of rows across a handful of columns — row-oriented formats still force you to read every unused column. **Columnar formats** flip the layout on disk: all values of column A are stored contiguously, then all values of column B, then column C.
@@ -324,13 +384,13 @@ Parquet is not purely columnar end-to-end — it is a **hybrid layout** so a rea
 \`\`\`mermaid
 flowchart TB
   M1["4-byte Magic Header: PAR1"]
-  subgraph RG1["Row Group 1 (horizontal slice, ~128–512 MB)"]
+  subgraph RG1["Row Group 1 (horizontal slice of rows)"]
     direction LR
-    CC1["Column Chunk: order_id<br/>[Data Pages ~1 MB]"]
-    CC2["Column Chunk: order_date<br/>[Data Pages ~1 MB]"]
+    CC1["Column Chunk: order_id<br/>[Data Pages]"]
+    CC2["Column Chunk: order_date<br/>[Data Pages]"]
     CC3["Column Chunk: amount<br/>[Dict + Data Pages]"]
   end
-  subgraph RG2["Row Group 2 (~128–512 MB)"]
+  subgraph RG2["Row Group 2 (next slice of rows)"]
     direction LR
     CC4["Column Chunk: order_id"]
     CC5["Column Chunk: order_date"]
@@ -349,8 +409,10 @@ Look at what happens when DuckDB, Spark, Trino or Snowflake queries a Parquet fi
 
 Notice one subtle requirement for predicate pushdown to shine: **data ordering**. If rows are randomly shuffled across row groups, every row group's \`order_date\` spans \`2026-11-01\` to \`2026-11-30\`, so min/max stats can skip *nothing*. Sorting data by common filter columns (like \`order_date\` or \`customer_id\`) before writing Parquet turns min/max ranges tight and non-overlapping!
 
+**How big is a row group?** It is a *writer setting*, and writers disagree. The Parquet documentation recommends large row groups (512 MB to 1 GB) for sequential-I/O friendly, HDFS-style layouts, while DuckDB's own Parquet writer cuts row groups of 122,880 rows by default (its \`ROW_GROUP_SIZE\` option sets the minimum number of rows). Bigger groups give more room to compress and fewer metadata entries; smaller groups give finer-grained skipping and more parallelism within a file. Inspect your files (\`parquet_metadata()\` in DuckDB, \`read_metadata()\` in PyArrow) rather than assuming a size.
+
 ### What about Apache ORC?
-**Apache ORC** (*Optimized Row Columnar*) grew out of the Apache Hive ecosystem and solves the same analytical problem as Parquet: horizontal **stripes** (analogous to row groups, typically 64–256 MB), built-in lightweight indexes every 10,000 rows, columnar encodings and footer statistics. ORC excels in legacy Hive/Hadoop stacks and sometimes achieves slightly tighter compression on wide string tables. In 2026, **Parquet** is the dominant cross-engine default across cloud warehouses, DuckDB, Polars, Spark, Snowflake, BigQuery, Apache Iceberg and Delta Lake — so default to Parquet unless an existing Hive/Presto platform specifically standardises on ORC.
+**Apache ORC** (*Optimized Row Columnar*) grew out of the Apache Hive ecosystem and solves the same analytical problem as Parquet: horizontal **stripes** (analogous to row groups; the ORC writer's default stripe size is 64 MB), built-in lightweight indexes every 10,000 rows, columnar encodings and footer statistics. ORC excels in legacy Hive/Hadoop stacks. In 2026, **Parquet** is the dominant cross-engine default across cloud warehouses, DuckDB, Polars, Spark, Snowflake, BigQuery, Apache Iceberg and Delta Lake — so default to Parquet unless an existing Hive/Presto platform specifically standardises on ORC.
 `,
     },
     {
@@ -533,11 +595,14 @@ assert plan["bytes_read"] == 0 and plan["pct_saved"] == 100.0
   ],
   references: [
     { title: 'Apache Parquet File Format Specification', url: 'https://parquet.apache.org/docs/file-format/', publisher: 'Apache Software Foundation' },
-    { title: 'Apache Avro Specification — Schema Resolution', url: 'https://avro.apache.org/docs/current/specification/#schema-resolution', publisher: 'Apache Software Foundation' },
+    { title: 'Apache Avro Specification — Schema Resolution', url: 'https://avro.apache.org/docs/1.12.0/specification/#schema-resolution', publisher: 'Apache Software Foundation' },
     { title: 'Apache ORC Specification', url: 'https://orc.apache.org/docs/', publisher: 'Apache Software Foundation' },
     { title: 'RFC 4180 — Common Format and MIME Type for CSV Files', url: 'https://www.rfc-editor.org/rfc/rfc4180', publisher: 'IETF' },
     { title: 'JSON Lines Format', url: 'https://jsonlines.org/', publisher: 'JSON Lines' },
-    { title: 'PyArrow Parquet Documentation', url: 'https://arrow.apache.org/docs/python/parquet.html', publisher: 'Apache Arrow' },
+    { title: 'Apache Iceberg: Evolution (schema and partition evolution)', url: 'https://iceberg.apache.org/docs/latest/evolution/', publisher: 'Apache Software Foundation' },
+    { title: 'Apache Parquet: Configurations (row group and data page size)', url: 'https://parquet.apache.org/docs/file-format/configurations/', publisher: 'Apache Software Foundation' },
+    { title: 'DuckDB: Tips for reading and writing Parquet files', url: 'https://duckdb.org/docs/2.0/data/parquet/tips', publisher: 'DuckDB Foundation' },
+    { title: 'PyArrow Parquet Documentation', url: 'https://arrow.apache.org/docs/python/parquet/index.html', publisher: 'Apache Arrow' },
   ],
 };
 

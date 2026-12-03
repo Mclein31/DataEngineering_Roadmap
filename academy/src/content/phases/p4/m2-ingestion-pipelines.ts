@@ -178,6 +178,34 @@ const module2: Module = {
   quiz: [
     {
       kind: 'mcq',
+      id: 'p4-m2q-lookback',
+      prompt: 'An incremental job filters `updated_at > watermark` and occasionally misses rows whose transactions committed late. What is the standard defence?',
+      options: [
+        'Run the job less often',
+        'Re-read a lookback window before the watermark and make the load idempotent, so the overlap is harmless',
+        'Switch the watermark column to text',
+        'Delete the target table before every run',
+      ],
+      answer: 1,
+      explanation: 'A lookback window re-reads recent rows; an idempotent upsert or partition overwrite means processing them twice leaves the same end state.',
+      tags: ['incremental-load', 'late-arriving-data'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p4-m2q-zero-etl',
+      prompt: 'What does a cloud "zero-ETL" integration replace?',
+      options: [
+        'The whole data platform, including modeling and tests',
+        'The extract-and-load pipeline, leaving you the transformation, quality and governance work on the replicated tables',
+        'Only the BI tool',
+        'The source database',
+      ],
+      answer: 1,
+      explanation: 'Zero-ETL automates the copy into the warehouse. The raw replica still needs cleaning, modeling and tests, like a bronze layer.',
+      tags: ['zero-etl', 'etl-vs-elt'],
+    },
+    {
+      kind: 'mcq',
       id: 'p4-m2q-replica-vs-primary',
       prompt: 'PineCart\'s nightly 40-minute orders extract is causing checkout timeouts for shoppers. What is the lowest-effort first fix?',
       options: [

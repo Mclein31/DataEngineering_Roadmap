@@ -827,7 +827,7 @@ Here is how applying the five FinOps levers transforms an actual monthly invoice
 
 ## Local & Cloud Cost Controls (macOS & Linux CLI)
 
-Always develop and test queries locally on **DuckDB / MinIO / PGlite ($0)** before running against cloud engines. Before creating any cloud resource, enforce hard budget guardrails on **macOS** or **Ubuntu/Debian Linux**:
+Always develop and test queries locally on **DuckDB / RustFS / PGlite ($0)** before running against cloud engines. Before creating any cloud resource, enforce hard budget guardrails on **macOS** or **Ubuntu/Debian Linux**:
 
 \`\`\`bash
 # macOS / Linux (AWS CLI) — create a hard $10/month budget alert BEFORE launching cloud labs
@@ -1266,6 +1266,96 @@ assert res["small_files_warnings"] == ["bronze.clickstream_raw"]`,
       explanation:
         'AWS S3 and DynamoDB VPC Gateway Endpoints route traffic privately within AWS at $0.00/hr and $0.00/GB.',
       tags: ['finops', 'cloud-networking'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m4-q13',
+      prompt:
+        'A batch feature `orders_30d` is computed at midnight and only published to the offline store at 02:00. A training label is stamped 01:00. Which rule gives a leak-free feature value for that label?',
+      options: [
+        'The latest value in the table, because it is the most accurate',
+        'The latest value with `feature_ts + availability_delay <= label_ts`, so the 02:00 publication is not used for a 01:00 label',
+        'Any value from the same calendar day',
+        'The average of all values for the customer',
+      ],
+      answer: 1,
+      explanation:
+        'A point-in-time join must respect when a feature was actually available to the serving system, not only when it was computed. Using the value that became available at 02:00 for a 01:00 label leaks information the production model would not have had.',
+      tags: ['ml-data', 'point-in-time-join', 'data-leakage'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m4-q14',
+      prompt:
+        'For a churn model with a monthly label, which train/validation split avoids leakage?',
+      options: [
+        'A random 80/20 split of all rows',
+        'Train on January to October and validate on November (a split by time)',
+        'Validate on the same rows used for training',
+        'Shuffle customers and put half in each set',
+      ],
+      answer: 1,
+      explanation:
+        'A random split lets the model train on a customer\'s future while being validated on their past. Splitting by time mirrors production, where the model only sees the past.',
+      tags: ['ml-data', 'data-leakage'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m4-q15',
+      prompt:
+        'A support article is deleted from the wiki, but the RAG assistant keeps quoting it weeks later. Which pipeline design flaw is the most likely cause?',
+      options: [
+        'The embedding vectors were too short',
+        'The refresh job embeds new and changed chunks by content hash but never compares the index against the source to delete chunks that no longer exist',
+        'The LLM was not fine-tuned',
+        'The chunk overlap was 10%',
+      ],
+      answer: 1,
+      explanation:
+        'An incremental refresh needs three outputs: chunks to embed, chunks to delete and chunks unchanged. Without the deletion path, retired documents (and data subject to erasure) stay retrievable.',
+      tags: ['rag', 'data-lifecycle'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m4-q16',
+      prompt:
+        'Which Architecture Decision Record content tells a future engineer when the decision should be reopened?',
+      options: [
+        'The title only',
+        'A revisit trigger, for example "re-evaluate if we need under 10 seconds end to end", written next to honest consequences',
+        'The names of everyone who attended the meeting',
+        'A screenshot of the architecture diagram',
+      ],
+      answer: 1,
+      explanation:
+        'Options considered, consequences (including what gets harder) and a revisit trigger turn an ADR from a memo into a tool. The trigger tells the next team which assumption, if it changes, invalidates the choice.',
+      tags: ['adr', 'system-design'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m4-q17',
+      prompt:
+        'In the clickstream case study, why do product dashboards and the exact batch tables sometimes show slightly different counts, and what should the design do about it?',
+      options: [
+        'It is a bug; the real-time path must be removed',
+        'The low-latency aggregator is approximate (for example it dedups by event_id within a window) while the batch tables are exact; document the difference and let product choose which number each dashboard shows',
+        'Parquet rounds integers randomly',
+        'Kafka drops every tenth event',
+      ],
+      answer: 1,
+      explanation:
+        'Two paths with different guarantees will diverge slightly. Naming that trade-off in the design review, and tagging each metric with its source, is part of defending a design honestly.',
+      tags: ['system-design', 'streaming'],
+    },
+    {
+      kind: 'fill',
+      id: 'p8-m4-q18',
+      prompt:
+        'In the five-step design method (requirements, numbers, components, failure modes, cost), the step that comes immediately after "requirements" is the ___ math.',
+      answers: [['capacity', 'sizing']],
+      explanation:
+        'Numbers decide architecture: events per second, bytes per event and daily volume tell you whether a single DuckDB job or a distributed system is justified.',
+      tags: ['system-design', 'capacity-planning'],
     },
   ],
   assignment: {

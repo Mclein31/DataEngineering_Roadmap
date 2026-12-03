@@ -323,11 +323,13 @@ Historically, Airflow pipelines were wired with verbose **Operators** (\`PythonO
 
 \`\`\`python
 from datetime import datetime, timedelta
-from airflow.sdk import dag, task
+from airflow.sdk import CronDataIntervalTimetable, dag, task
 
 @dag(
     dag_id="shopflow_orders_daily",
-    schedule="@daily",
+    # Explicit data-interval timetable: each run owns one complete day [00:00, next 00:00).
+    # (A bare "@daily" string would use CronTriggerTimetable in Airflow 3: see Lesson 2.)
+    schedule=CronDataIntervalTimetable("0 0 * * *", timezone="UTC"),
     start_date=datetime(2026, 1, 1),
     catchup=False,
     default_args={
@@ -344,8 +346,9 @@ def shopflow_orders_daily():
 
     @task
     def extract_channel(channel: str, logical_date=None) -> str:
+        # With CronDataIntervalTimetable, logical_date is the START of the day being processed
         run_day = logical_date.strftime("%Y-%m-%d")
-        # Write Parquet to object storage (S3 / MinIO / local shared volume)
+        # Write Parquet to object storage (S3, a local RustFS, or a shared volume)
         uri = f"s3://shopflow-bronze/orders/dt={run_day}/channel={channel}.parquet"
         print(f"Extracted {channel} for {run_day} -> {uri}")
         return uri
@@ -373,7 +376,7 @@ Look at what TaskFlow gives you automatically:
 
 **XCom** stores serialized task return values inside the Airflow Metadata Database (JSON by default). It was built for **tiny metadata** — a file URI, a row count, a partition date, a batch ID — typically a few kilobytes.
 
-Never return a 500 MB pandas DataFrame or raw JSON list of 200,000 orders from an \`@task\`. You will bloat the Metadata Database, blow past Postgres/MySQL row limits, and slow down the API Server for the entire company. Write the data to **object storage** (S3, GCS, MinIO) or a **staging table**, and return only the **URI or partition key** through XCom.
+Never return a 500 MB pandas DataFrame or raw JSON list of 200,000 orders from an \`@task\`. You will bloat the Metadata Database, blow past Postgres/MySQL row limits, and slow down the API Server for the entire company. Write the data to **object storage** (S3, GCS, or a local RustFS) or a **staging table**, and return only the **URI or partition key** through XCom.
 
 ### Top-level DAG code runs every 30 seconds!
 
@@ -440,7 +443,7 @@ The official Airflow Docker Compose file spins up 6+ containers (Postgres, Redis
 mkdir -p ~/airflow-lab && cd ~/airflow-lab
 uv venv .venv && source .venv/bin/activate
 
-AIRFLOW_VERSION=3.0.1
+AIRFLOW_VERSION=3.4.0  # current stable on 2026-12-03; check the release notes for newer
 PYTHON_VERSION="$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 CONSTRAINT_URL="https://raw.githubusercontent.com/apache/airflow/constraints-\${AIRFLOW_VERSION}/constraints-\${PYTHON_VERSION}.txt"
 uv pip install "apache-airflow==\${AIRFLOW_VERSION}" --constraint "\${CONSTRAINT_URL}"
@@ -453,7 +456,7 @@ airflow standalone
 
 ### Slim Docker Compose (\`LocalExecutor\`, capped at 2.5 GB total)
 
-For the \`airflow-etl\` project, run just **two** containers — \`postgres:17-alpine\` (\`512m\`) and \`apache/airflow:3.0.1-python3.12\` (\`2g\`) running \`airflow standalone\` against Postgres (\`AIRFLOW__CORE__EXECUTOR=LocalExecutor\`, \`AIRFLOW__CORE__PARALLELISM=4\`). When finished studying:
+For the \`airflow-etl\` project, run just **two** containers — \`postgres:17-alpine\` (\`512m\`) and \`apache/airflow:3.4.0-python3.12\` (\`2g\`) running \`airflow standalone\` against Postgres (\`AIRFLOW__CORE__EXECUTOR=LocalExecutor\`, \`AIRFLOW__CORE__PARALLELISM=4\`). When finished studying:
 
 \`\`\`bash
 # Stop standalone: Ctrl+C in terminal (zero lingering daemons!)
@@ -510,7 +513,7 @@ At ShopFlow, Airflow runs on a managed service (Amazon MWAA, Cloud Composer, or 
       minutes: 60,
       tier: 'browser',
       objectives: [
-        'Explain data intervals (`data_interval_start`, `data_interval_end`, `logical_date`) and why a daily run for Monday actually starts at Tuesday 00:00 UTC.',
+        'Explain data intervals (`data_interval_start`, `data_interval_end`, `logical_date`), the difference between Airflow 3\'s default `CronTriggerTimetable` and a `CronDataIntervalTimetable`, and why a data-interval daily run for Monday starts at Tuesday 00:00 UTC.',
         'Decouple producer and consumer DAGs with Airflow 3 `Asset` URIs, `@asset`, `outlets`, and `AND`/`OR` asset trigger rules.',
         'Use Airflow 3 first-class Backfills (`airflow backfill create`) and predict how `reprocess_behavior` (`none`, `failed`, `completed`) handles existing runs.',
         'Build Python simulators for both an Asset trigger scheduler and a Backfill planner.',
@@ -519,17 +522,35 @@ At ShopFlow, Airflow runs on a managed service (Amazon MWAA, Cloud Composer, or 
         {
           type: 'text',
           md: md`
-## Time-based scheduling and the data interval trap
+## Time-based scheduling: trigger timetables vs data-interval timetables
 
-The single most confusing surprise for every Airflow beginner is **when** a scheduled DAG runs.
+The single most confusing surprise for every Airflow beginner is **when** a scheduled DAG runs, and **which day** its \`logical_date\` names. The answer depends on the *timetable* behind your \`schedule\`, and Airflow 3 changed the default.
 
-Suppose ShopFlow schedules \`shopflow_orders_daily\` with \`schedule="@daily"\` (equivalent to cron \`0 0 * * *\`). You expect the run for **2026-11-29** to execute at \`2026-11-29 00:00 UTC\`. Instead, Airflow starts it at **\`2026-11-30 00:00 UTC\`**!
+**Airflow 3 default: \`CronTriggerTimetable\`.** A bare cron string or preset (\`schedule="@daily"\`, \`"0 2 * * *"\`) behaves like cron itself: the run is created at the tick, \`logical_date\` is the tick time, and \`data_interval_start == data_interval_end\` (a zero-width interval). The official docs call this out: the config switch \`[scheduler] create_cron_data_intervals\` defaults to \`False\`. So with \`schedule="@daily"\`, the run that starts at \`2026-11-30 00:00 UTC\` has \`logical_date = 2026-11-30 00:00 UTC\`. If your task then loads "the day of \`logical_date\`", it loads a day that has only just begun.
 
-Why? Because you cannot summarize all of November 29th at the *start* of November 29th — those orders haven't happened yet! Airflow schedules **at the end of the data interval**:
+**Data-interval timetables: \`CronDataIntervalTimetable\`.** When each run must own one complete, contiguous window, choose it explicitly (or flip the config to \`True\` for every cron string):
+
+\`\`\`python
+from airflow.sdk import CronDataIntervalTimetable, dag
+
+@dag(schedule=CronDataIntervalTimetable("0 0 * * *", timezone="UTC"))
+def shopflow_orders_daily(): ...
+\`\`\`
+
+Now the run for **2026-11-29** cannot execute at \`2026-11-29 00:00 UTC\`: you cannot summarise a day at the *start* of that day, because those orders have not happened yet. Airflow schedules **at the end of the data interval**:
 
 - \`data_interval_start\`: \`2026-11-29 00:00:00 UTC\` (inclusive lower bound)
-- \`data_interval_end\`: \`2026-11-30 00:00:00 UTC\` (exclusive upper bound — also when the run actually kicks off)
-- \`logical_date\`: \`2026-11-29 00:00:00 UTC\` (identifies *which day's data* this run is processing — this replaced the deprecated \`execution_date\` parameter removed in Airflow 3.0)
+- \`data_interval_end\`: \`2026-11-30 00:00:00 UTC\` (exclusive upper bound; also when the run actually kicks off)
+- \`logical_date\`: \`2026-11-29 00:00:00 UTC\` (the start of the window; this replaced the deprecated \`execution_date\`, which is gone in Airflow 3)
+
+| | \`CronTriggerTimetable\` (Airflow 3 default for cron strings) | \`CronDataIntervalTimetable\` |
+|---|---|---|
+| Run starts at | the cron tick | the end of the interval (the next tick) |
+| \`logical_date\` | the tick time | the start of the interval |
+| \`data_interval_start\` / \`_end\` | both equal the tick time | previous tick / this tick |
+| Best for | "do X at 02:00" (reports, syncs, maintenance) | "process the window that just closed" (daily partitions, backfills by day) |
+
+Rule of thumb: if the task body contains a \`WHERE ts >= data_interval_start AND ts < data_interval_end\` filter, you want a data-interval timetable (or a trigger timetable with an explicit \`interval=\`, see Lesson 2's deepening below). If the body simply does "something at a time", the default is right. Whichever you pick, **read the first run's context in the UI** (Dag Run details) before trusting it.
 
 In your SQL queries, always filter with half-open bounds using the interval rather than \`CURRENT_DATE\`:
 
@@ -622,7 +643,7 @@ Let's implement Airflow's Asset trigger engine so the semantics are crystal clea
               kind: 'mcq',
               id: 'p7-m2-l2-q1',
               prompt:
-                'A DAG with `schedule="@daily"` starts running at `2026-11-30 00:00:00 UTC`. What is its `logical_date` (and `data_interval_start`)?',
+                'A DAG using `CronDataIntervalTimetable("0 0 * * *", timezone="UTC")` starts running at `2026-11-30 00:00:00 UTC`. What is its `logical_date` (and `data_interval_start`)?',
               options: [
                 '`2026-11-30 00:00:00 UTC`',
                 '`2026-11-29 00:00:00 UTC`',
@@ -631,7 +652,7 @@ Let's implement Airflow's Asset trigger engine so the semantics are crystal clea
               ],
               answer: 1,
               explanation:
-                'Airflow runs at the *end* of a data interval so all data for that day has arrived. The run starting at 2026-11-30 00:00 UTC processes the interval `[2026-11-29 00:00, 2026-11-30 00:00)`, whose `logical_date` is `2026-11-29 00:00:00 UTC`.',
+                'A data-interval timetable runs at the *end* of the interval so all data for that day has arrived. The run starting at 2026-11-30 00:00 UTC processes `[2026-11-29 00:00, 2026-11-30 00:00)`, whose `logical_date` is `2026-11-29 00:00:00 UTC`. (With Airflow 3\'s default `CronTriggerTimetable` for a bare `@daily`, the logical date would be the trigger time itself.)',
               tags: ['airflow-scheduling'],
             },
             {
@@ -1669,7 +1690,7 @@ Running \`pytest\` on every Pull Request (Module 5) catches broken imports, circ
     {
       kind: 'mcq',
       id: 'p7-m2-quiz-q7',
-      prompt: 'A daily DAG (`@daily`) executes at `2026-12-01 00:00 UTC`. Which data interval is it responsible for processing?',
+      prompt: 'A daily DAG that uses a `CronDataIntervalTimetable` (`0 0 * * *`) executes at `2026-12-01 00:00 UTC`. Which data interval is it responsible for processing?',
       options: [
         '`[2026-12-01 00:00, 2026-12-02 00:00)`',
         '`[2026-11-30 00:00, 2026-12-01 00:00)`',
@@ -1678,7 +1699,7 @@ Running \`pytest\` on every Pull Request (Module 5) catches broken imports, circ
       ],
       answer: 1,
       explanation:
-        'Airflow triggers at `data_interval_end`, so the run kicking off at 2026-12-01 00:00 UTC processes the completed day `2026-11-30` (`logical_date = 2026-11-30`).',
+        'A data-interval timetable triggers at `data_interval_end`, so the run kicking off at 2026-12-01 00:00 UTC processes the completed day `2026-11-30` (`logical_date = 2026-11-30`). A bare `@daily` string uses the zero-width `CronTriggerTimetable` in Airflow 3, which does not give this contract.',
       tags: ['airflow-scheduling'],
     },
     {
@@ -1737,11 +1758,11 @@ Put Airflow 3 into practice locally — this leads directly into the required **
 
 **Setup (choose based on your machine)**
 - **8 GB Linux laptop (lightest, ~1 GB RAM):** install Airflow 3.x in a \`uv\` virtual environment with the official constraints file and run \`AIRFLOW__CORE__LOAD_EXAMPLES=False airflow standalone\`.
-- **16 GB MacBook Air (or Docker practice, ~2.5 GB RAM):** run a 2-container Docker Compose stack (\`postgres:17-alpine\` at \`512m\` + \`apache/airflow:3.0.1-python3.12\` at \`2g\` with \`LocalExecutor\` and \`AIRFLOW__CORE__PARALLELISM=4\`). Cost: zero.
+- **16 GB MacBook Air (or Docker practice, ~2.5 GB RAM):** run a 2-container Docker Compose stack (\`postgres:17-alpine\` at \`512m\` + \`apache/airflow:3.4.0-python3.12\` at \`2g\` with \`LocalExecutor\` and \`AIRFLOW__CORE__PARALLELISM=4\`). Cost: zero.
 
 **Tasks**
 1. Put pure-Python partition ETL helpers in \`src/etl_core/orders.py\` (zero Airflow imports) with delete-then-insert partition idempotency keyed on \`partition_date\`.
-2. Write Producer DAG \`dags/shopflow_ingest_dag.py\` using \`@dag\` and \`@task\`: scheduled \`@daily\`, \`catchup=False\`, \`retries=3\`, \`retry_exponential_backoff=True\`, \`execution_timeout=timedelta(minutes=10)\`, parameterized by \`logical_date\`, and declaring \`outlets=[Asset("postgres://shopflow/bronze/orders")]\`.
+2. Write Producer DAG \`dags/shopflow_ingest_dag.py\` using \`@dag\` and \`@task\`: scheduled daily (a \`CronDataIntervalTimetable\` if each run must own one whole day), \`catchup=False\`, \`retries=3\`, \`retry_exponential_backoff=True\`, \`execution_timeout=timedelta(minutes=10)\`, parameterized by \`logical_date\`, and declaring \`outlets=[Asset("postgres://shopflow/bronze/orders")]\`.
 3. Write Consumer DAG \`dags/shopflow_mart_dag.py\` scheduled strictly on \`schedule=[Asset("postgres://shopflow/bronze/orders")]\` (zero cron offset) that aggregates the daily mart and logs a structured failure alert via \`on_failure_callback\`.
 4. Trigger a 3-day backfill with \`airflow backfill create --dag-id shopflow_ingest_dag --from-date 2026-11-27 --to-date 2026-11-29 --max-active-runs 2 --reprocess-behavior completed\`, then re-run it and prove table row counts stay identical.
 5. Write \`tests/test_dag_integrity.py\` using \`DagBag\` (zero import errors, retries configured, no \`datetime.now()\` start dates) plus unit tests for \`src/etl_core/orders.py\`, and pass \`pytest -v\`.

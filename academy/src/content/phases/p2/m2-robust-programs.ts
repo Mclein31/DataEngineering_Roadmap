@@ -951,6 +951,25 @@ Without the guard, importing the module in a test would run the whole pipeline.
 \`import x\` searches the directories in \`sys.path\`: the script's directory (or the current directory), then the standard library, then the **site-packages** of the active environment — where installed packages live. That last part is why the active environment decides which pandas you get.`,
         },
         {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p2-q-main-guard',
+              prompt: 'Why do scripts end with `if __name__ == "__main__": main()`?',
+              options: [
+                'It is required for the file to run at all',
+                'So that importing the file (for example from a test) does not execute the pipeline',
+                'It makes the script run in a virtual environment',
+                'It enables type checking',
+              ],
+              answer: 1,
+              explanation: 'When a file is imported, `__name__` is the module name, so the guarded code does not run. When it is executed directly, `__name__` is "__main__" and `main()` runs.',
+              tags: ['python-modules'],
+            },
+          ],
+        },
+        {
           type: 'text',
           md: md`## Virtual environments
 
@@ -1024,7 +1043,30 @@ Always call pip as \`python -m pip\` so it installs into the interpreter you thi
 
 Everything here is free and offline after the first download. A venv with pandas and NumPy takes ~150–250 MB of disk; the 8 GB Ryzen laptop copes easily. uv keeps a global cache, so a second project reusing the same versions installs in seconds without extra downloads. Delete an environment with \`rm -rf .venv\` — it can always be recreated from the lock file. Never commit \`.venv/\` to git; add it to \`.gitignore\`.
 
-### pyproject.toml and lock files
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p2-q-venv-purpose',
+              prompt: 'What problem does a virtual environment solve?',
+              options: [
+                'It makes Python code run faster',
+                'It isolates each project\'s installed packages so different projects can use different versions',
+                'It encrypts your source code',
+                'It replaces the need for git',
+              ],
+              answer: 1,
+              explanation: 'A venv has its own site-packages, so installing or upgrading a package for one project cannot break another. It has no effect on speed, security or version control.',
+              tags: ['python-venv'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`### pyproject.toml and lock files
 
 \`\`\`toml
 [project]
@@ -1046,40 +1088,12 @@ The \`dependencies\` list states **acceptable ranges** (what your code is compat
           type: 'quiz',
           questions: [
             {
-              kind: 'mcq',
-              id: 'p2-q-venv-purpose',
-              prompt: 'What problem does a virtual environment solve?',
-              options: [
-                'It makes Python code run faster',
-                'It isolates each project\'s installed packages so different projects can use different versions',
-                'It encrypts your source code',
-                'It replaces the need for git',
-              ],
-              answer: 1,
-              explanation: 'A venv has its own site-packages, so installing or upgrading a package for one project cannot break another. It has no effect on speed, security or version control.',
-              tags: ['python-venv'],
-            },
-            {
               kind: 'truefalse',
               id: 'p2-q-lockfile',
               prompt: 'A lock file (such as `uv.lock`) should be committed to git so that CI and production install exactly the versions you tested.',
               answer: true,
               explanation: 'pyproject.toml holds compatible ranges; the lock file pins exact versions of every direct and transitive dependency. Committing it makes installs reproducible.',
               tags: ['python-venv', 'python-packaging'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p2-q-main-guard',
-              prompt: 'Why do scripts end with `if __name__ == "__main__": main()`?',
-              options: [
-                'It is required for the file to run at all',
-                'So that importing the file (for example from a test) does not execute the pipeline',
-                'It makes the script run in a virtual environment',
-                'It enables type checking',
-              ],
-              answer: 1,
-              explanation: 'When a file is imported, `__name__` is the module name, so the guarded code does not run. When it is executed directly, `__name__` is "__main__" and `main()` runs.',
-              tags: ['python-modules'],
             },
           ],
         },

@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Offline cache of the Pyodide distribution used by scripts/validate-pyodide.ts
+.pyodide-cache
+
+# Playwright (npm run test:e2e)
+test-results
+playwright-report

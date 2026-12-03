@@ -62,6 +62,29 @@ GROUP BY ordered_at::date;
 SELECT * FROM gold_daily_revenue ORDER BY order_date;
 `;
 
+const reconcileSetup = md`
+CREATE TABLE bronze_orders (
+  ingest_id  serial PRIMARY KEY,
+  order_id   text,
+  amount     text
+);
+INSERT INTO bronze_orders (order_id, amount) VALUES
+  ('1001', '25.50'),   -- 1
+  ('1002', 'abc'),     -- 2  invalid amount  -> quarantine
+  ('1003', '10.00'),   -- 3
+  ('1003', '10.00'),   -- 4  duplicate
+  ('1004', '40.00'),   -- 5
+  ('1001', '25.50'),   -- 6  duplicate
+  (NULL,   '5'),       -- 7  missing id      -> quarantine
+  ('1005', '12.00');   -- 8  valid, but the silver job lost it
+
+CREATE TABLE quarantine_orders (ingest_id int PRIMARY KEY, reason text NOT NULL);
+INSERT INTO quarantine_orders VALUES (2, 'invalid_amount'), (7, 'missing_order_id');
+
+CREATE TABLE silver_orders (order_id int PRIMARY KEY, amount numeric(10,2) NOT NULL);
+INSERT INTO silver_orders VALUES (1001, 25.50), (1003, 10.00), (1004, 40.00);
+`;
+
 const lesson: Lesson = {
   id: 'p4-medallion-architecture',
   title: 'Medallion architecture: bronze, silver and gold layers',
@@ -73,6 +96,8 @@ const lesson: Lesson = {
     'Decide which transformations belong in which layer',
     'Quarantine rejected rows instead of silently dropping them',
     'Build a three-layer pipeline in PostgreSQL SQL',
+    'Place a given transformation in the right layer using a decision rule',
+    'Repair a logic bug by replaying from bronze, and prove with a reconciliation query that no rows leaked',
     'Recognise when a medallion structure is overkill',
   ],
   blocks: [
@@ -145,6 +170,95 @@ A silent \`WHERE amount ~ '^[0-9.]+$'\` makes bad rows vanish and nobody knows r
 
 In production the silver build is usually **incremental** (only process bronze rows newer than the last run) and **idempotent** (running it twice gives the same result). The easiest way to get idempotency is to deterministically derive silver from bronze (as the SQL below does) or to \`MERGE\` on the business key. For our learning version we will rebuild each layer completely — simple, correct, and fine up to millions of rows.
 `,
+    },
+    {
+      type: 'text',
+      md: md`
+## Layer by layer: what belongs where
+
+Most medallion trouble comes from putting a transformation in the wrong layer, so it helps to have a rule for each one.
+
+**Bronze: land everything, judge nothing.**
+
+- Add *load metadata* next to the source columns: \`ingested_at\`, a \`batch_id\` or run id, the source file name or API request, and a \`source_system\`. This is what lets you answer "which run brought this row?" months later.
+- Keep source columns as they arrived. Databricks' guidance for bronze is to store most fields as strings (or a semi-structured type such as \`VARIANT\`, or raw bytes) so that an unexpected schema change cannot make a load fail and lose data. The PostgreSQL equivalent is \`text\` or \`jsonb\`.
+- Append only. If the source sends the same order twice, bronze has two rows, and that is correct: it is the record of *what was received*.
+- Nobody queries bronze for reports. It is read by the silver job and by engineers debugging.
+
+**Silver: one trustworthy, detailed version of each thing.**
+
+- Cast to real types, trim and normalise text, standardise units and currencies, map codes to names.
+- Deduplicate with an *explicit, deterministic* rule: latest \`ingested_at\`, then a unique tie-breaker such as the bronze row id. "Pick any one" produces different tables on different days.
+- Validate, and send failures to quarantine with a reason (below).
+- Keep the **detail**: silver should still contain every valid order, not a monthly summary. Data scientists and analysts who need row-level data read silver.
+- Databricks adds one design rule worth copying: *do not write to silver directly from ingestion*. A source schema change or a corrupt record would then break ingestion itself; going through bronze means ingestion cannot fail on content.
+
+**Gold: shaped for a question, at a declared grain.**
+
+- Star-schema facts and dimensions, KPI tables, wide serving tables. Each has a grain sentence, as in the previous lessons.
+- Gold reads from silver (or from other conformed silver-level tables), not from other gold tables. A gold table that depends on another gold table inherits both sets of logic and both sets of delays.
+- Gold carries **business** definitions ("revenue = delivered orders, net of discounts"). They change on the business's schedule, not the source's, which is a reason they do not belong in silver.
+
+### Which layer does this belong in?
+
+| Transformation | Layer | Why |
+|---|---|---|
+| Cast \`amount\` from text to \`numeric\` | Silver | Typing is cleaning, and bronze must accept bad text |
+| Lower-case and trim emails | Silver | Normalisation applies to every consumer |
+| Keep the latest of several versions of an order | Silver | Deduplication, with a deterministic rule |
+| Add \`ingested_at\` and the source file name | Bronze | Provenance is captured at landing |
+| Map status code \`D\` to \`delivered\` | Silver | A conformance rule shared by all consumers |
+| Exclude test accounts from revenue | Gold | A *business* decision about a metric, not a data defect |
+| Monthly revenue by category | Gold | An aggregate with its own grain |
+| Hash or mask email addresses for analysts | Silver or a gold view | Decide once, and apply it before wide access is granted |
+| Convert currency at the order-date rate | Silver (rate applied), Gold (reporting currency) | Keep the original amount and the rate; report in gold |
+
+The test: *if the answer to "should this be true for every consumer?" is yes, it is silver; if it depends on the question being asked, it is gold.*
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p4-q-medallion-which-layer',
+          prompt: 'Finance decides that internal test accounts must be excluded from the "revenue" KPI, but data scientists want test accounts kept to test their models. Where should the exclusion live?',
+          options: [
+            'Bronze, so test accounts are never stored',
+            'Silver, so every consumer sees the same rows',
+            'Gold, in the revenue definition, because it is a business rule about one metric',
+            'Nowhere: dashboards should filter it',
+          ],
+          answer: 2,
+          explanation:
+            'Silver holds what is true for every consumer, including that test accounts exist. Whether they count towards revenue is a metric definition, so it belongs in gold where it can be versioned and changed without touching other consumers. Bronze must keep everything.',
+          tags: ['medallion', 'data-layers'],
+        },
+        {
+          kind: 'truefalse',
+          id: 'p4-q-medallion-no-direct-silver',
+          prompt: 'A good medallion design lets the ingestion job write cleaned, typed rows straight into silver to save the cost of storing bronze.',
+          answer: false,
+          explanation:
+            'Writing to silver straight from ingestion means a schema change or a corrupt record fails the ingestion itself, and you lose the raw evidence needed to replay. Land first in bronze, then build silver from it.',
+          tags: ['medallion', 'elt'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p4-q-medallion-dedupe-rule',
+          prompt: 'Silver keeps "one of the duplicate rows" per order using `DISTINCT ON (order_id)` with no `ORDER BY` on a timestamp. What is the problem?',
+          options: [
+            'DISTINCT ON is not allowed in silver',
+            'Which row survives is arbitrary, so reruns can produce a different silver table',
+            'It makes the table larger',
+            'It removes the quarantine rows',
+          ],
+          answer: 1,
+          explanation:
+            'Without a deterministic ordering (latest ingestion time, then a unique tie-breaker) PostgreSQL may return any row from each group. The pipeline is then not reproducible, which defeats the point of replaying from bronze.',
+          tags: ['medallion', 'deduplication', 'idempotency'],
+        },
+      ],
     },
     {
       type: 'quiz',
@@ -224,6 +338,113 @@ Every layer is derived from the previous one by deterministic SQL, so re-running
             name: 'Gold daily revenue is correct',
             ordered: true,
             expected: `SELECT DATE '2025-03-01' AS order_date, 1 AS orders, 25.50 AS revenue UNION ALL SELECT DATE '2025-03-02', 2, 50.00 ORDER BY 1`,
+          },
+        ],
+      },
+    },
+    {
+      type: 'text',
+      md: md`
+## Replaying: fixing a logic bug without going back to the source
+
+Here is the situation the layers are designed for. In week 3, finance notices that gold revenue is too high. The investigation finds that silver's status mapping treated the API's \`'returned'\` as \`'delivered'\`, so returned orders counted as revenue since 1 January.
+
+Without layers you would be stuck: the original statuses were overwritten. With layers the repair is a routine rebuild:
+
+1. **Fix the rule** in the silver SQL (a unit test would have caught it; add one now).
+2. **Snapshot the old numbers** (\`CREATE TABLE gold_daily_revenue_before AS SELECT * FROM gold_daily_revenue\`) so you can show finance exactly what changed.
+3. **Rebuild silver from bronze for the affected window** (all of 2025, here). Because the silver build is deterministic and idempotent, rebuilding a range is "delete that range, insert it again from bronze".
+4. **Rebuild gold** from the corrected silver.
+5. **Diff** old against new and publish the restatement:
+
+\`\`\`sql
+SELECT n.order_date, o.revenue AS old_revenue, n.revenue AS new_revenue,
+       n.revenue - o.revenue AS change
+FROM gold_daily_revenue n
+JOIN gold_daily_revenue_before o USING (order_date)
+WHERE n.revenue IS DISTINCT FROM o.revenue
+ORDER BY n.order_date;
+\`\`\`
+
+Nothing was re-extracted from the shop's API, which rate-limits and may no longer return old versions of an order. Bronze is the insurance, and its retention period (see the previous module) is the length of time you can replay.
+
+### Reconciliation: prove that no row leaked
+
+The cheapest test of a medallion build is arithmetic. For one load window:
+
+\`\`\`text
+bronze rows  =  quarantined rows  +  duplicates removed  +  silver rows
+\`\`\`
+
+where *duplicates removed* is the number of valid bronze rows minus the number of distinct business keys among them. If the two sides differ, rows are disappearing (a join, a filter, a cast that returned NULL) or appearing (a fan-out). Run the check after every build and fail the pipeline when it does not balance. The exercise below does it for a build that has a deliberate leak.
+
+\`\`\`mermaid
+flowchart LR
+  B["bronze_orders<br/>8 rows"] --> Q["quarantine<br/>2"]
+  B --> D["duplicates removed<br/>2"]
+  B --> S["silver_orders<br/>3"]
+  B -. unaccounted .-> L["1 row lost<br/>(silver is missing order 1005)"]
+\`\`\`
+`,
+    },
+    {
+      type: 'exercise',
+      exercise: {
+        kind: 'sql',
+        id: 'p4-ex-medallion-reconcile',
+        title: 'Reconcile bronze, quarantine and silver and find the leaked row',
+        difficulty: 'intermediate',
+        tags: ['medallion', 'reconciliation', 'data-quality', 'sql-cte'],
+        datasets: [],
+        setup: reconcileSetup,
+        prompt: md`
+A medallion build has already run. \`bronze_orders\` (raw text, one row per received record), \`quarantine_orders\` (the \`ingest_id\`s rejected) and \`silver_orders\` (typed, one row per order) exist. Write **one query** that returns a single row with these columns:
+
+- \`bronze_rows\`: all bronze rows;
+- \`quarantined_rows\`: rows in quarantine;
+- \`duplicates_removed\`: valid (non-quarantined) bronze rows minus the number of **distinct** \`order_id\`s among them;
+- \`silver_rows\`: rows in silver;
+- \`unaccounted_rows\`: \`bronze_rows - quarantined_rows - duplicates_removed - silver_rows\` (it should be 0 for a healthy build);
+- \`first_missing_order_id\`: the smallest valid bronze \`order_id\` (as an integer) that is **absent from silver**, or \`NULL\` if none.
+`,
+        starter: md`
+-- One row: bronze_rows, quarantined_rows, duplicates_removed, silver_rows, unaccounted_rows, first_missing_order_id
+SELECT count(*) AS bronze_rows FROM bronze_orders;
+`,
+        hints: [
+          'Start with the valid rows: `SELECT * FROM bronze_orders WHERE ingest_id NOT IN (SELECT ingest_id FROM quarantine_orders)`. Put them in a CTE named `valid`.',
+          '`duplicates_removed` = `count(*)` of `valid` minus `count(DISTINCT order_id)` of `valid`.',
+          'Compute each number in a scalar subquery inside one `SELECT`, or in a CTE `c`, so that `unaccounted_rows` can be an arithmetic expression over them.',
+          '`first_missing_order_id`: `SELECT min(order_id::int) FROM valid WHERE order_id::int NOT IN (SELECT order_id FROM silver_orders)`. Remember silver stores `order_id` as an integer and bronze as text.',
+        ],
+        solution: md`
+WITH valid AS (
+  SELECT * FROM bronze_orders
+  WHERE ingest_id NOT IN (SELECT ingest_id FROM quarantine_orders)
+),
+c AS (
+  SELECT (SELECT count(*) FROM bronze_orders)                              AS bronze_rows,
+         (SELECT count(*) FROM quarantine_orders)                          AS quarantined_rows,
+         (SELECT count(*) FROM valid) - (SELECT count(DISTINCT order_id) FROM valid) AS duplicates_removed,
+         (SELECT count(*) FROM silver_orders)                              AS silver_rows
+)
+SELECT c.*,
+       c.bronze_rows - c.quarantined_rows - c.duplicates_removed - c.silver_rows AS unaccounted_rows,
+       (SELECT min(order_id::int) FROM valid
+        WHERE order_id::int NOT IN (SELECT order_id FROM silver_orders))         AS first_missing_order_id
+FROM c;
+`,
+        solutionExplanation: md`
+Every term of the reconciliation equation is one scalar count. *Duplicates removed* is the number of valid rows minus the number of distinct keys among them: order 1003 and order 1001 each arrived twice, so 2. Then the balance \`8 - 2 - 2 - 3 = 1\` exposes a row that no rule accounts for. The last column finds *which* one: order 1005 is valid in bronze (not quarantined, not a duplicate) but absent from silver.
+
+This is the check to schedule after every build: the numbers must balance, and when they do not, the \`first_missing_order_id\` query points at the leak (here a silver job that silently lost a row).
+`,
+        checks: [
+          {
+            type: 'resultMatches',
+            name: 'Reconciliation row is correct and exposes the leak',
+            ordered: true,
+            expected: `SELECT 8 AS bronze_rows, 2 AS quarantined_rows, 2 AS duplicates_removed, 3 AS silver_rows, 1 AS unaccounted_rows, 1005 AS first_missing_order_id`,
           },
         ],
       },

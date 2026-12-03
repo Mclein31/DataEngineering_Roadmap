@@ -150,6 +150,34 @@ def read_events(path):
         return [json.loads(line) for line in f if line.strip()]
 `;
 
+const backfillSetup = md`
+CREATE TABLE orders_src (
+  order_id   int PRIMARY KEY,
+  order_date date NOT NULL,
+  status     text NOT NULL,
+  amount     numeric(10,2) NOT NULL
+);
+INSERT INTO orders_src VALUES
+  (1, DATE '2025-03-01', 'delivered', 10.00),
+  (2, DATE '2025-03-02', 'delivered', 20.00),
+  (3, DATE '2025-03-02', 'delivered', 30.00),
+  (4, DATE '2025-03-03', 'returned',  40.00),
+  (5, DATE '2025-03-04', 'returned',  50.00),
+  (6, DATE '2025-03-05', 'delivered', 60.00);
+
+CREATE TABLE daily_revenue (
+  order_date date PRIMARY KEY,
+  orders     int NOT NULL,
+  revenue    numeric(10,2) NOT NULL
+);
+INSERT INTO daily_revenue VALUES
+  (DATE '2025-03-01', 1, 777.00),   -- restated by finance: outside the backfill window
+  (DATE '2025-03-02', 2,  45.00),   -- stale (order 3 used to be 25.00)
+  (DATE '2025-03-03', 1,  40.00),   -- stale: the returned order was counted
+  (DATE '2025-03-04', 1,  50.00),   -- stale: the returned order was counted
+  (DATE '2025-03-05', 1, 888.00);   -- restated by finance: outside the backfill window
+`;
+
 const lesson: Lesson = {
   id: 'p4-incremental-cdc-idempotency',
   title: 'Full vs incremental loads, change data capture and idempotency',
@@ -162,6 +190,7 @@ const lesson: Lesson = {
     'Explain query-based vs log-based change data capture (CDC) and what a CDC event contains',
     'Define idempotency and apply the three standard techniques: upsert by key, partition overwrite, and dedupe by event id',
     'Apply out-of-order, duplicated CDC events correctly using their log position',
+    'Handle late-arriving rows with a lookback window, and run a scoped, idempotent backfill of a date window',
   ],
   blocks: [
     {
@@ -496,7 +525,7 @@ Rerunning the day yields the same rows. It also handles **late data**: a payment
 For events, keep a unique key from the source (an event id or the CDC LSN) and ignore repeats: \`INSERT ... ON CONFLICT (event_id) DO NOTHING\`, or the "skip if lsn ≤ last applied" rule you just implemented.
 
 ### Determinism
-Idempotency also needs **deterministic** transformations. A model that uses \`now()\` or \`random()\` produces different results on a rerun. Parameterise runs with the *logical date* the orchestrator passes in (Airflow calls it the data interval) instead of the wall clock.
+Idempotency also needs **deterministic** transformations. A model that uses \`now()\` or \`random()\` produces different results on a rerun. Parameterise runs with the *logical date* and *data interval* the orchestrator passes in (Airflow exposes both as \`logical_date\` and \`data_interval_start\` / \`data_interval_end\`) instead of the wall clock.
 `,
     },
     {
@@ -579,6 +608,164 @@ The early \`RETURN 0\` makes the "nothing new" case explicit and cheap — and i
     {
       type: 'text',
       md: md`
+## Late-arriving data and backfills
+
+Two situations break a naive "everything newer than the watermark" load, and both are routine.
+
+### Late-arriving data
+
+A row can reach you **after** the watermark has moved past its timestamp, for two different reasons:
+
+1. **Event-time lateness.** A mobile app uploads yesterday's events when the phone regains signal, three days late. The event's \`event_ts\` is old, but it is new to you.
+2. **Commit-order lateness.** The source sets \`updated_at\` when the statement runs, but the row becomes visible only when its transaction commits. A transaction that starts at 23:59:58 and commits at 00:00:05 carries a timestamp that is *earlier* than a row already extracted by a run at 00:00:01. The run advanced the watermark past it, and the row is never selected.
+
+The standard defence is a **lookback window**: re-read a little further back than the watermark on every run, and make the load idempotent so the overlap is harmless.
+
+\`\`\`sql
+-- re-read two days before the stored watermark; the upsert makes duplicates harmless
+SELECT * FROM source_orders
+WHERE updated_at > (SELECT high_water FROM etl_state WHERE job = 'orders') - interval '2 days';
+\`\`\`
+
+Choose the window from data, not from habit: measure the delay between the event time and the load time of your rows. If 99.9% arrive within 36 hours, a 2-day lookback covers almost everything, and the periodic full reconciliation described at the end of this lesson catches the rest. An alternative is to base the watermark on a column **you** control (your \`ingested_at\`, a log sequence number or an auto-increment id) rather than a timestamp the source assigns before commit.
+
+### Backfills
+
+A **backfill** re-runs a past period: after fixing a transformation bug, adding a column or loading a new source's history. The rules that make it routine instead of dangerous:
+
+1. **Parameterise by a date range**, never by \`now()\`. The same code processes today and March.
+2. **Replace, don't append.** Delete the target partitions for the window and insert the recomputed rows in one **transaction**, so readers see the old data or the new data, never half. An upsert alone is not enough: if a day should now have *no* rows (all its orders were returned), the stale row stays.
+3. **Scope it.** Only the requested window changes. A backfill that "rebuilds everything" quietly rewrites rows that were deliberately restated, or are being used by a published report.
+4. **Keep its state separate.** Do not move the incremental job's watermark from a backfill, and do not let both write the same partition at the same time.
+5. **Chunk and throttle.** Run day by day with a concurrency limit; sources and APIs have limits, and a failed chunk should be re-runnable alone.
+6. **Recompute dependents in order.** Everything derived from the window (silver, then gold, then exports) has to be rebuilt for the same range, or the layers disagree.
+7. **Compare before and after.** Publish a short diff of the affected days so downstream owners know what changed.
+
+Orchestrators build this in. In Apache Airflow, a Dag has a \`catchup\` setting (off by default since Airflow 3: \`scheduler.catchup_by_default = False\`) and an explicit **backfill** command (\`airflow backfill create --dag-id … --from-date … --to-date …\`, or the UI) that creates runs for a historical range with a reprocess behavior and a limit on concurrent runs. They work because each run receives its own logical date and data interval. That only helps if your task uses those values instead of the current time.
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p4-q-late-commit-order',
+          prompt: 'Every source row has a correct `updated_at`, yet an incremental job filtering `updated_at > watermark` occasionally misses rows forever. What is a likely cause?',
+          options: [
+            'The timestamps are stored as text',
+            'A long transaction stamped a row before the extract but committed it after, so the row appeared later with an older timestamp than the watermark',
+            'Incremental loads cannot read updated rows',
+            'The watermark was stored as a string',
+          ],
+          answer: 1,
+          explanation:
+            'Visibility follows commit order, not the timestamp the row carries. A lookback window (with an idempotent load), or a watermark on a column you control such as your own ingestion time or a log position, closes the gap.',
+          tags: ['incremental-load', 'late-arriving-data', 'watermark'],
+        },
+        {
+          kind: 'truefalse',
+          id: 'p4-q-lookback-idempotent',
+          prompt: 'A lookback window is only safe if the load is idempotent, because the overlapping rows are processed more than once.',
+          answer: true,
+          explanation:
+            'The overlap is deliberate. With upserts or partition overwrites, re-processing the same rows leaves the same end state; with plain appends it would duplicate them.',
+          tags: ['idempotency', 'late-arriving-data'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p4-q-backfill-scope',
+          prompt: 'You backfill 2–4 March after a bug fix, using an upsert from the recomputed rows. Afterwards the report still shows a stale revenue figure for 4 March, although the corrected data has no delivered orders that day. Why?',
+          options: [
+            'Upserts cannot update numbers',
+            'The upsert only writes dates that have recomputed rows. The stale 4 March row was never deleted. A window backfill should delete the window first (in a transaction) and then insert',
+            'The report is cached for ever',
+            'Backfills must always rebuild the whole table',
+          ],
+          answer: 1,
+          explanation:
+            'An upsert cannot remove a row that should no longer exist. Replacing a window (delete the window, insert the recomputed rows, in one transaction) handles days that disappear, and it leaves other dates untouched.',
+          tags: ['backfill', 'idempotency'],
+        },
+      ],
+    },
+    {
+      type: 'exercise',
+      exercise: {
+        kind: 'sql',
+        id: 'p4-ex-backfill-window',
+        title: 'Backfill a date window without touching other days',
+        difficulty: 'intermediate',
+        tags: ['backfill', 'idempotency', 'partition-overwrite', 'sql-delete'],
+        datasets: [],
+        setup: backfillSetup,
+        prompt: md`
+A transformation bug (returned orders counted as revenue) was fixed. \`orders_src\` now holds the correct statuses, but \`daily_revenue(order_date, orders, revenue)\` still holds the old results. Backfill the window **2025-03-02 to 2025-03-04 inclusive**:
+
+- \`orders\` and \`revenue\` count and sum only \`status = 'delivered'\` orders of each day;
+- days inside the window that now have **no delivered orders must have no row**;
+- days **outside** the window (\`2025-03-01\` and \`2025-03-05\`) must stay exactly as they are, even though they look wrong: they were restated by finance and are not part of this backfill;
+- the script must be safe to run twice. Use a transaction (\`BEGIN; … COMMIT;\`).
+
+Finish with \`SELECT * FROM daily_revenue ORDER BY order_date;\`.
+`,
+        starter: md`
+-- Naive version: rebuild the whole table from the source.
+DELETE FROM daily_revenue;
+INSERT INTO daily_revenue (order_date, orders, revenue)
+SELECT order_date, count(*), sum(amount)
+FROM orders_src
+WHERE status = 'delivered'
+GROUP BY order_date;
+
+SELECT * FROM daily_revenue ORDER BY order_date;
+`,
+        hints: [
+          'The starter rewrites every day, including 1 and 5 March, which must stay untouched. Scope both statements to the window with `order_date BETWEEN DATE \'2025-03-02\' AND DATE \'2025-03-04\'`.',
+          'First `DELETE FROM daily_revenue WHERE order_date BETWEEN ...`. Deleting the whole window first is what makes days with no delivered orders disappear.',
+          'Then `INSERT INTO daily_revenue ... SELECT order_date, count(*), sum(amount) FROM orders_src WHERE status = \'delivered\' AND order_date BETWEEN ... GROUP BY order_date`.',
+          'Wrap the two statements in `BEGIN; ... COMMIT;` so a reader never sees the window half-replaced.',
+        ],
+        solution: md`
+BEGIN;
+
+DELETE FROM daily_revenue
+WHERE order_date BETWEEN DATE '2025-03-02' AND DATE '2025-03-04';
+
+INSERT INTO daily_revenue (order_date, orders, revenue)
+SELECT order_date, count(*), sum(amount)
+FROM orders_src
+WHERE status = 'delivered'
+  AND order_date BETWEEN DATE '2025-03-02' AND DATE '2025-03-04'
+GROUP BY order_date;
+
+COMMIT;
+
+SELECT * FROM daily_revenue ORDER BY order_date;
+`,
+        solutionExplanation: md`
+A backfill is **partition overwrite over a bounded window**: delete the window, insert the recomputed rows, commit. Deleting first is the key difference from an upsert. Days 3 and 4 March now have no delivered orders (their only orders were returned), so their stale rows must vanish, and an upsert would have left them in place. Restricting both statements to the window keeps the protected days (1 and 5 March, with 777 and 888) exactly as finance left them, which the naive full rebuild in the starter destroys.
+
+Running the script again deletes the same window and inserts the same rows, so the end state does not change. That is what lets an orchestrator retry or re-run a failed chunk with no cleanup.
+`,
+        checks: [
+          { type: 'assert', name: 'Days outside the window are untouched', query: "SELECT (SELECT revenue FROM daily_revenue WHERE order_date = DATE '2025-03-01') = 777.00 AND (SELECT revenue FROM daily_revenue WHERE order_date = DATE '2025-03-05') = 888.00" },
+          { type: 'assert', name: 'Days with no delivered orders have no row', query: "SELECT count(*) = 0 FROM daily_revenue WHERE order_date IN (DATE '2025-03-03', DATE '2025-03-04')" },
+          {
+            type: 'resultMatches',
+            name: 'Final table is correct',
+            ordered: true,
+            expected: `SELECT * FROM (VALUES
+  (DATE '2025-03-01', 1, 777.00),
+  (DATE '2025-03-02', 2, 50.00),
+  (DATE '2025-03-05', 1, 888.00)
+) v(order_date, orders, revenue) ORDER BY 1`,
+          },
+        ],
+      },
+    },
+    {
+      type: 'text',
+      md: md`
 ## How data teams use this at work
 
 - **Defaults by table type.** Small reference tables: full load. Large mutable tables (orders, customers): incremental by \`updated_at\` with a lookback, or log-based CDC when deletes matter. Append-only events: incremental by event time, partition overwrite per day, dedupe by event id.
@@ -651,6 +838,7 @@ The early \`RETURN 0\` makes the "nothing new" case explicit and cheap — and i
     { title: 'PL/pgSQL — SQL Procedural Language', url: 'https://www.postgresql.org/docs/current/plpgsql.html', publisher: 'PostgreSQL Global Development Group' },
     { title: 'Debezium connector for PostgreSQL', url: 'https://debezium.io/documentation/reference/stable/connectors/postgresql.html', publisher: 'Debezium' },
     { title: 'Incremental models', url: 'https://docs.getdbt.com/docs/build/incremental-models', publisher: 'dbt Labs' },
+    { title: 'Apache Airflow: Dag runs, catchup and backfill', url: 'https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html', publisher: 'Apache Software Foundation' },
   ],
 };
 

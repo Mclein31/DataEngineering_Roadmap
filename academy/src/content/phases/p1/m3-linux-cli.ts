@@ -455,11 +455,32 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **\`SIGINT\`** | \`2\` | \`Ctrl+C\` | Yes | Stopping an interactive foreground script you launched |
 | **\`SIGTERM\`** | \`15\` | \`kill <PID>\` or \`kill -15 <PID>\` | **Yes!** | **Always try this first** to stop hung pipelines, Postgres, or Kafka cleanly |
-| **\`SIGKILL\`** | \`9\` | \`kill -9 <PID>\` | **No** (kernel instant kill) | **Last resort only** when a frozen process ignores \`SIGTERM\` |
-
----
-
-## Environment Variables & \`$PATH\`
+| **\`SIGKILL\`** | \`9\` | \`kill -9 <PID>\` | **No** (kernel instant kill) | **Last resort only** when a frozen process ignores \`SIGTERM\` |`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m3-l2-q1',
+              prompt:
+                'A local data ingestion writer is hung and needs to be stopped. Why should you send `kill -15 <PID>` (`SIGTERM`) before ever resorting to `kill -9 <PID>` (`SIGKILL`)?',
+              options: [
+                '`kill -15` deletes the binary file permanently',
+                '`SIGTERM (15)` lets the process trap the signal, flush open output buffers, close database connections, and clean up lockfiles before exiting',
+                '`SIGKILL (9)` only works on macOS and is ignored on Linux',
+                '`kill -15` pauses the process indefinitely without stopping it',
+              ],
+              answer: 1,
+              explanation:
+                '`SIGTERM` asks the process to shut down gracefully, allowing cleanup handlers (`try/finally`, `trap`) to run. `SIGKILL` terminates immediately at the kernel level, leaving corrupted partial files and orphaned locks behind.',
+              tags: ['processes-signals'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Environment Variables & \`$PATH\`
 
 **Environment variables** are key-value strings inherited by every child process a shell launches—used both for system settings (\`HOME\`, \`USER\`, \`PATH\`) and application configuration (\`DATABASE_URL\`, \`PIPELINE_ENV\`, \`NORTHSTAR_API_KEY\`).
 
@@ -490,11 +511,26 @@ which python3
 
 ### Shell Startup Profiles: macOS vs. Linux
 - **macOS (Catalina through modern Sequoia/Tahoe):** Default login shell is **Zsh** (\`/bin/zsh\`), so persistent \`export PATH=...\` and aliases belong in **\`~/.zshrc\`**. Reload changes without restarting your terminal via \`source ~/.zshrc\`.
-- **Ubuntu / Debian Linux:** Default interactive shell is **Bash** (\`/bin/bash\`), so persistent exports belong in **\`~/.bashrc\`** (reload via \`source ~/.bashrc\`).
-
----
-
-## Package Managers: Homebrew (macOS) vs. APT (Ubuntu/Debian Linux)
+- **Ubuntu / Debian Linux:** Default interactive shell is **Bash** (\`/bin/bash\`), so persistent exports belong in **\`~/.bashrc\`** (reload via \`source ~/.bashrc\`).`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p1-m3-l2-q2',
+              prompt:
+                'On modern macOS (where Zsh is the default shell), persistent environment exports like `export PATH="/opt/homebrew/bin:$PATH"` are placed in `~/___`.',
+              answers: [['.zshrc', '.zprofile']],
+              explanation:
+                'macOS uses Zsh by default, reading `~/.zshrc` for interactive shells (whereas Ubuntu/Debian Linux uses Bash and `~/.bashrc`).',
+              tags: ['env-vars', 'macos-linux-diff'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Package Managers: Homebrew (macOS) vs. APT (Ubuntu/Debian Linux)
 
 Never download random tool binaries manually from websites when a package manager handles cryptographic checksums, dependencies, and upgrades cleanly!
 
@@ -506,11 +542,32 @@ Never download random tool binaries manually from websites when a package manage
 | **Remove a package** | \`brew uninstall jq\` | \`sudo apt remove jq\` |
 | **Default binary location** | \`/opt/homebrew/bin\` (Apple Silicon) / \`/usr/local/bin\` (Intel) | \`/usr/bin\` |
 
-*Hardware note:* Both Homebrew CLI tools and APT utilities consume virtually zero background RAM—ideal for running side-by-side on a 16 GB MacBook Air and an 8 GB Ryzen 3 Linux laptop at **$0 cost**.
-
----
-
-## Real-World Industry Application: Debugging Environment Drift & Hung Workers
+*Hardware note:* Both Homebrew CLI tools and APT utilities consume virtually zero background RAM—ideal for running side-by-side on a 16 GB MacBook Air and an 8 GB Ryzen 3 Linux laptop at **$0 cost**.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m3-l2-q3',
+              prompt:
+                'You install a tool with Homebrew on an Apple Silicon MacBook Air, and `brew` puts the binary in `/opt/homebrew/bin`, yet running the command prints `command not found`. What is the cause?',
+              options: [
+                'Homebrew does not support Apple Silicon CPUs',
+                '`/opt/homebrew/bin` is missing from your shell’s `$PATH` environment variable',
+                'The binary needs `chmod 600` to run',
+                'You must reboot macOS after every `brew install`',
+              ],
+              answer: 1,
+              explanation:
+                'Your shell only searches directories listed in `$PATH`. Adding `/opt/homebrew/bin` to `$PATH` in `~/.zshrc` (and running `source ~/.zshrc`) lets the shell locate Homebrew binaries immediately.',
+              tags: ['env-vars', 'package-managers'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Real-World Industry Application: Debugging Environment Drift & Hung Workers
 
 At Northstar Commerce, two real-world operational habits save hours every week:
 
@@ -579,53 +636,6 @@ Because they omitted \`export\`, \`PIPELINE_ENV\` stayed a shell-local variable.
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m3-l2-q1',
-              prompt:
-                'A local data ingestion writer is hung and needs to be stopped. Why should you send `kill -15 <PID>` (`SIGTERM`) before ever resorting to `kill -9 <PID>` (`SIGKILL`)?',
-              options: [
-                '`kill -15` deletes the binary file permanently',
-                '`SIGTERM (15)` lets the process trap the signal, flush open output buffers, close database connections, and clean up lockfiles before exiting',
-                '`SIGKILL (9)` only works on macOS and is ignored on Linux',
-                '`kill -15` pauses the process indefinitely without stopping it',
-              ],
-              answer: 1,
-              explanation:
-                '`SIGTERM` asks the process to shut down gracefully, allowing cleanup handlers (`try/finally`, `trap`) to run. `SIGKILL` terminates immediately at the kernel level, leaving corrupted partial files and orphaned locks behind.',
-              tags: ['processes-signals'],
-            },
-            {
-              kind: 'fill',
-              id: 'p1-m3-l2-q2',
-              prompt:
-                'On modern macOS (where Zsh is the default shell), persistent environment exports like `export PATH="/opt/homebrew/bin:$PATH"` are placed in `~/___`.',
-              answers: [['.zshrc', '.zprofile']],
-              explanation:
-                'macOS uses Zsh by default, reading `~/.zshrc` for interactive shells (whereas Ubuntu/Debian Linux uses Bash and `~/.bashrc`).',
-              tags: ['env-vars', 'macos-linux-diff'],
-            },
-          ],
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m3-l2-q3',
-              prompt:
-                'You install a tool with Homebrew on an Apple Silicon MacBook Air, and `brew` puts the binary in `/opt/homebrew/bin`, yet running the command prints `command not found`. What is the cause?',
-              options: [
-                'Homebrew does not support Apple Silicon CPUs',
-                '`/opt/homebrew/bin` is missing from your shell’s `$PATH` environment variable',
-                'The binary needs `chmod 600` to run',
-                'You must reboot macOS after every `brew install`',
-              ],
-              answer: 1,
-              explanation:
-                'Your shell only searches directories listed in `$PATH`. Adding `/opt/homebrew/bin` to `$PATH` in `~/.zshrc` (and running `source ~/.zshrc`) lets the shell locate Homebrew binaries immediately.',
-              tags: ['env-vars', 'package-managers'],
-            },
             {
               kind: 'truefalse',
               id: 'p1-m3-l2-q4',
@@ -786,11 +796,32 @@ python3 pipeline.py > combined.log 2>&1
 
 # Split a stream with tee: write to disk AND keep passing downstream!
 grep "ERROR" app.log | tee errors_raw.log | wc -l
-\`\`\`
-
----
-
-## Unix Pipes (\`|\`) & Core Wrangling Tools
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m3-l3-q1',
+              prompt:
+                'What does the redirection `python3 etl.py > run.log 2>&1` do?',
+              options: [
+                'Runs `etl.py` twice and compares outputs',
+                'Sends `stdout` (FD 1) to `run.log` and redirects `stderr` (FD 2) to the same destination as `stdout`, capturing both normal output and errors in `run.log`',
+                'Discards all errors to `/dev/null` and prints `stdout` to the screen',
+                'Appends `run.log` as input to `stdin`',
+              ],
+              answer: 1,
+              explanation:
+                '`> run.log` points FD 1 (`stdout`) to `run.log`, and `2>&1` points FD 2 (`stderr`) to wherever FD 1 currently points—so both streams land together in `run.log`.',
+              tags: ['cli-streams', 'cli-redirection'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Unix Pipes (\`|\`) & Core Wrangling Tools
 
 A **pipe (\`|\`)** connects the \`stdout\` (FD 1) of the left command directly into the \`stdin\` (FD 0) of the right command through an anonymous in-memory FIFO buffer. Both processes run **concurrently**!
 
@@ -828,22 +859,6 @@ flowchart LR
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m3-l3-q1',
-              prompt:
-                'What does the redirection `python3 etl.py > run.log 2>&1` do?',
-              options: [
-                'Runs `etl.py` twice and compares outputs',
-                'Sends `stdout` (FD 1) to `run.log` and redirects `stderr` (FD 2) to the same destination as `stdout`, capturing both normal output and errors in `run.log`',
-                'Discards all errors to `/dev/null` and prints `stdout` to the screen',
-                'Appends `run.log` as input to `stdin`',
-              ],
-              answer: 1,
-              explanation:
-                '`> run.log` points FD 1 (`stdout`) to `run.log`, and `2>&1` points FD 2 (`stderr`) to wherever FD 1 currently points—so both streams land together in `run.log`.',
-              tags: ['cli-streams', 'cli-redirection'],
-            },
             {
               kind: 'truefalse',
               id: 'p1-m3-l3-q2',
@@ -1304,9 +1319,32 @@ Once a script works manually, you need it to run automatically at 06:00 every we
 | \`0 6 * * 1-5\` | 06:00 AM, Monday through Friday | Weekday morning executive dashboard refresh |
 | \`*/15 9-17 * * 1-5\` | Every 15 minutes from 9:00 AM–5:59 PM on weekdays | Business-hours order sync |
 | \`30 2 * * *\` | Every day at 02:30 AM | Nightly full warehouse snapshot |
-| \`0 0 1 * *\` | Midnight on the 1st of every month | Monthly billing archive |
-
-### The #1 Cron Bug: Stripped \`$PATH\`!
+| \`0 0 1 * *\` | Midnight on the 1st of every month | Monthly billing archive |`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m3-l4-q3',
+              prompt:
+                'Which 5-field cron expression executes a job **every 15 minutes between 9:00 AM and 5:59 PM, Monday through Friday**?',
+              options: [
+                '`15 9-17 * * 1-5`',
+                '`*/15 9-17 * * 1-5`',
+                '`0 9-17/15 * * 1-5`',
+                '`*/15 * 9-17 * 1-5`',
+              ],
+              answer: 1,
+              explanation:
+                '`*/15` in field 1 means every 15 minutes (0, 15, 30, 45); `9-17` in field 2 covers hours 9 through 17; `* *` means every day of month and every month; `1-5` in field 5 means Monday through Friday. Option 0 (`15 9-17`) runs only once per hour at `:15`.',
+              tags: ['cron-scheduling'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### The #1 Cron Bug: Stripped \`$PATH\`!
 
 When \`cron\` runs your script, it does **NOT** load your \`~/.zshrc\` or \`~/.bashrc\`! Its default \`$PATH\` is usually just \`/usr/bin:/bin\`. A script that works interactively when you type \`uv run etl.py\` fails silently in cron with \`uv: command not found\`.
 
@@ -1383,22 +1421,6 @@ Production Bash scripts always support safe argument checking and clear exit cod
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m3-l4-q3',
-              prompt:
-                'Which 5-field cron expression executes a job **every 15 minutes between 9:00 AM and 5:59 PM, Monday through Friday**?',
-              options: [
-                '`15 9-17 * * 1-5`',
-                '`*/15 9-17 * * 1-5`',
-                '`0 9-17/15 * * 1-5`',
-                '`*/15 * 9-17 * 1-5`',
-              ],
-              answer: 1,
-              explanation:
-                '`*/15` in field 1 means every 15 minutes (0, 15, 30, 45); `9-17` in field 2 covers hours 9 through 17; `* *` means every day of month and every month; `1-5` in field 5 means Monday through Friday. Option 0 (`15 9-17`) runs only once per hour at `:15`.',
-              tags: ['cron-scheduling'],
-            },
             {
               kind: 'truefalse',
               id: 'p1-m3-l4-q4',

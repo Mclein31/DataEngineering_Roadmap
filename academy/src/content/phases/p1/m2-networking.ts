@@ -33,7 +33,7 @@ export const module2Networking: Module = {
           type: 'text',
           md: `## Why Networking Is a Daily Skill for Data Engineers
 
-Modern data stacks are **distributed by default**. Even on a single laptop, your Python script talks over a network socket to PostgreSQL, DuckDB fetches Parquet files over HTTPS from S3 or RustFS, and Docker containers talk to each other over virtual bridges.
+Modern data stacks are **distributed by default**. Even on a single laptop, your Python script talks over a network socket to PostgreSQL, DuckDB fetches Parquet files over HTTP(S) from S3 or a local RustFS, and Docker containers talk to each other over virtual bridges.
 
 Every beginner hits these exact error messages within their first month:
 - \`psycopg.OperationalError: connection refused (127.0.0.1:5432)\`
@@ -63,9 +63,32 @@ Network traffic is wrapped in nested envelopes called **layers**. You will hear 
 
 ## IP Addresses, CIDR & the \`127.0.0.1\` vs. \`0.0.0.0\` Distinction
 
-An **IPv4 address** identifies a network interface using four 8-bit numbers (\`0–255\`), such as \`192.168.1.42\`. Cloud VPCs and corporate networks group ranges of IPs using **CIDR notation** like \`10.0.0.0/16\` (where \`/16\` means the first 16 bits are fixed as the network prefix, leaving \`2¹⁶ = 65,536\` addresses for hosts; \`/24\` leaves \`256\` addresses).
-
-### Four Special IP Categories Every Data Engineer Must Know
+An **IPv4 address** identifies a network interface using four 8-bit numbers (\`0–255\`), such as \`192.168.1.42\`. Cloud VPCs and corporate networks group ranges of IPs using **CIDR notation** like \`10.0.0.0/16\` (where \`/16\` means the first 16 bits are fixed as the network prefix, leaving \`2¹⁶ = 65,536\` addresses for hosts; \`/24\` leaves \`256\` addresses).`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m2-l1-q1',
+              prompt:
+                'You launch a local web dashboard inside a Linux Docker container with `-p 8080:8080`, and the server logs `Listening on 127.0.0.1:8080`, yet your laptop browser gets connection reset/refused. Why?',
+              options: [
+                'Port 8080 is reserved exclusively for PostgreSQL',
+                '`127.0.0.1` binds only to the container’s internal loopback interface; the server needs to bind to `0.0.0.0:8080` so forwarded traffic from the host can enter',
+                'Docker does not support TCP connections',
+                'You must switch from IPv4 to DNS port 53',
+              ],
+              answer: 1,
+              explanation:
+                'Binding a server to `127.0.0.1` restricts it strictly to processes inside that same network namespace (the container). Binding to `0.0.0.0` listens on all interfaces, allowing Docker’s port mapping to forward host requests into the container.',
+              tags: ['networking-ip', 'loopback-wildcard'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Four Special IP Categories Every Data Engineer Must Know
 
 1. **Public IPs:** Globally routable on the open internet (e.g., an external REST API endpoint).
 2. **Private IPs (RFC 1918):** Reserved exclusively for internal networks, home routers, Docker bridges, and cloud VPCs—never directly reachable from the public internet:
@@ -91,9 +114,26 @@ If an **IP address** is a building's street address, a **port** (\`0\` to \`6553
 | **Airflow / Spark UI** | \`8080\` | TCP | Local orchestrator and cluster dashboards |
 | **Apache Kafka** | \`9092\` | TCP | Event streaming broker listener |
 
-When your Python client connects to \`db.northstar.internal:5432\`, the OS automatically assigns your client a temporary **ephemeral port** (e.g., \`54912\`) for the return traffic, creating a unique socket pair \`client_ip:54912 <-> server_ip:5432\`.
-
-### Inspecting Port Conflicts: macOS vs. Linux
+When your Python client connects to \`db.northstar.internal:5432\`, the OS automatically assigns your client a temporary **ephemeral port** (e.g., \`54912\`) for the return traffic, creating a unique socket pair \`client_ip:54912 <-> server_ip:5432\`.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p1-m2-l1-q2',
+              prompt:
+                'The default TCP listening port for PostgreSQL is ___, and the default broker port for Apache Kafka is ___.',
+              answers: [['5432'], ['9092']],
+              explanation:
+                'Memorizing standard data ports saves hours of debugging: PostgreSQL uses `5432`, Kafka uses `9092`, Redis uses `6379`, SSH uses `22`, and HTTPS uses `443`.',
+              tags: ['networking-ports'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Inspecting Port Conflicts: macOS vs. Linux
 
 Only **one** process can bind a given \`IP:port\` pair at a time. If local PostgreSQL is already running on port \`5432\` and you try to launch a Docker Postgres container on \`5432\`, Docker fails!
 
@@ -111,37 +151,6 @@ Only **one** process can bind a given \`IP:port\` pair at a time. If local Postg
           tone: 'mistake',
           title: 'The Classic Docker Loopback Trap (`127.0.0.1` vs `0.0.0.0`)',
           md: `Inside a Docker container, \`127.0.0.1\` refers to **the container itself**, not your laptop! If a server inside Docker binds to \`127.0.0.1:8080\`, your laptop browser cannot reach it even with \`-p 8080:8080\`. Servers inside containers must bind to \`0.0.0.0\`.`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m2-l1-q1',
-              prompt:
-                'You launch a local web dashboard inside a Linux Docker container with `-p 8080:8080`, and the server logs `Listening on 127.0.0.1:8080`, yet your laptop browser gets connection reset/refused. Why?',
-              options: [
-                'Port 8080 is reserved exclusively for PostgreSQL',
-                '`127.0.0.1` binds only to the container’s internal loopback interface; the server needs to bind to `0.0.0.0:8080` so forwarded traffic from the host can enter',
-                'Docker does not support TCP connections',
-                'You must switch from IPv4 to DNS port 53',
-              ],
-              answer: 1,
-              explanation:
-                'Binding a server to `127.0.0.1` restricts it strictly to processes inside that same network namespace (the container). Binding to `0.0.0.0` listens on all interfaces, allowing Docker’s port mapping to forward host requests into the container.',
-              tags: ['networking-ip', 'loopback-wildcard'],
-            },
-            {
-              kind: 'fill',
-              id: 'p1-m2-l1-q2',
-              prompt:
-                'The default TCP listening port for PostgreSQL is ___, and the default broker port for Apache Kafka is ___.',
-              answers: [['5432'], ['9092']],
-              explanation:
-                'Memorizing standard data ports saves hours of debugging: PostgreSQL uses `5432`, Kafka uses `9092`, Redis uses `6379`, SSH uses `22`, and HTTPS uses `443`.',
-              tags: ['networking-ports'],
-            },
-          ],
         },
         {
           type: 'text',
@@ -374,11 +383,27 @@ When your script requests \`https://api.northstar-commerce.example/v1/orders\`:
 - **\`A\` record:** Maps a hostname to an **IPv4** address (\`203.0.113.45\`).
 - **\`AAAA\` record:** Maps a hostname to an **IPv6** address.
 - **\`CNAME\` record:** An **alias** pointing one hostname to another hostname (for example, \`warehouse.northstar.com → xy12345.us-east-1.snowflakecomputing.com\`).
-- **\`TXT\` record:** Arbitrary text used for domain ownership verification and email security.
-
----
-
-## Step 2: TLS & HTTPS — Encryption and Identity on the Wire
+- **\`TXT\` record:** Arbitrary text used for domain ownership verification and email security.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m2-l2-q1',
+              prompt:
+                'Northstar’s cloud team pointed `analytics.northstar.example` to a new Snowflake endpoint hostname (`ab12345.us-east-1.snowflakecomputing.com`). Which DNS record type maps one hostname alias to another hostname?',
+              options: ['A record', 'CNAME record', 'TXT record', 'TTL record'],
+              answer: 1,
+              explanation:
+                'A `CNAME` (Canonical Name) record aliases one domain name to another domain name. An `A` record maps directly to an IPv4 address, `TXT` holds text verification strings, and `TTL` is a cache duration property rather than a record type.',
+              tags: ['dns', 'networking-basics'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Step 2: TLS & HTTPS — Encryption and Identity on the Wire
 
 Plain **HTTP** sends your \`Authorization: Bearer sk_live_...\` API key and customer emails in readable plaintext across every router between you and the server. **HTTPS** wraps HTTP inside **TLS (Transport Layer Security)**, providing three guarantees:
 
@@ -386,9 +411,26 @@ Plain **HTTP** sends your \`Authorization: Bearer sk_live_...\` API key and cust
 2. **Integrity:** Nobody can alter bytes in flight without breaking the cryptographic check.
 3. **Authentication:** The server proves its identity using a digital **TLS certificate** signed by a trusted **Certificate Authority (CA)** built into your OS trust store.
 
-**How the TLS handshake stays fast:** Public-key (**asymmetric**) cryptography is mathematically expensive, so TLS uses it **only during the initial handshake** to verify the server's certificate and securely agree on a shared secret **symmetric session key** (like AES-256). Once negotiated, all actual data (gigabytes of JSON or Parquet!) is encrypted with ultra-fast symmetric encryption.
-
-### How a Data Ingestion Request Travels End-to-End
+**How the TLS handshake stays fast:** Public-key (**asymmetric**) cryptography is mathematically expensive, so TLS uses it **only during the initial handshake** to verify the server's certificate and securely agree on a shared secret **symmetric session key** (like AES-256). Once negotiated, all actual data (gigabytes of JSON or Parquet!) is encrypted with ultra-fast symmetric encryption.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p1-m2-l2-q2',
+              prompt:
+                'HTTPS/TLS uses asymmetric cryptography during the handshake to verify identity and establish a session key, and then switches to faster symmetric encryption for transferring the actual HTTP payload.',
+              answer: true,
+              explanation:
+                'True! Asymmetric (public/private key) crypto solves trust and key exchange without a pre-shared secret, while symmetric crypto encrypts bulk payloads at gigabits per second.',
+              tags: ['tls-https'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### How a Data Ingestion Request Travels End-to-End
 
 \`\`\`mermaid
 sequenceDiagram
@@ -410,32 +452,6 @@ Notice how **four distinct steps** happen before a single JSON order arrives! If
           tone: 'warning',
           title: 'Never Disable TLS Verification (`curl -k` or `verify=False`) in Production',
           md: `When beginners hit a TLS certificate error behind a corporate proxy, Stack Overflow often suggests passing \`curl -k\` or Python's \`verify=False\`. **Never put that in production code!** Disabling certificate verification allows any Man-in-the-Middle (MITM) attacker to impersonate the API and steal your Bearer token and customer data. Instead, install the proper CA certificate bundle (\`SSL_CERT_FILE\`).`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m2-l2-q1',
-              prompt:
-                'Northstar’s cloud team pointed `analytics.northstar.example` to a new Snowflake endpoint hostname (`ab12345.us-east-1.snowflakecomputing.com`). Which DNS record type maps one hostname alias to another hostname?',
-              options: ['A record', 'CNAME record', 'TXT record', 'TTL record'],
-              answer: 1,
-              explanation:
-                'A `CNAME` (Canonical Name) record aliases one domain name to another domain name. An `A` record maps directly to an IPv4 address, `TXT` holds text verification strings, and `TTL` is a cache duration property rather than a record type.',
-              tags: ['dns', 'networking-basics'],
-            },
-            {
-              kind: 'truefalse',
-              id: 'p1-m2-l2-q2',
-              prompt:
-                'HTTPS/TLS uses asymmetric cryptography during the handshake to verify identity and establish a session key, and then switches to faster symmetric encryption for transferring the actual HTTP payload.',
-              answer: true,
-              explanation:
-                'True! Asymmetric (public/private key) crypto solves trust and key exchange without a pre-shared secret, while symmetric crypto encrypts bulk payloads at gigabits per second.',
-              tags: ['tls-https'],
-            },
-          ],
         },
         {
           type: 'text',
@@ -819,9 +835,64 @@ curl -fsSL \\
 curl -s -o /dev/null -w "%{http_code}\\n" https://api.northstar.example/v1/health
 \`\`\`
 
----
+### Production-Grade \`curl\`: Timeouts, Retries, Error Bodies and Where the Time Went
 
-## SSH Keys & Bastion Config (\`~/.ssh/config\`)
+A script that calls an API on a schedule needs four more habits than a one-off terminal command:
+
+\`\`\`bash
+curl --fail-with-body -sS \\
+  --connect-timeout 5 --max-time 60 \\
+  --retry 4 --retry-max-time 120 \\
+  -H @/run/secrets/api_headers.txt \\
+  "https://api.northstar.example/v1/orders?limit=100" \\
+  -o /tmp/orders_page1.json
+\`\`\`
+
+- **Timeouts.** With no limits, a hung connection can block your cron job or Airflow task forever. \`--connect-timeout\` bounds the TCP/TLS setup and \`--max-time\` bounds the whole transfer.
+- **Retries that respect the server.** \`--retry N\` retries only *transient* failures (timeouts and HTTP 408, 429, 500, 502, 503, 504, 522, 524), waits one second and then doubles the delay, and honours a \`Retry-After\` header if the server sends one. Write to a file with \`-o\` rather than a shell redirect: the manual warns that a retry after a half-received body can duplicate data on stdout or in a pipe, whereas curl deletes the partial output *file* before retrying.
+- **Keep the error body.** Plain \`-f\` discards the response body, so the JSON explaining a \`400\` ("column \`foo\` unknown") never reaches your logs. \`--fail-with-body\` still exits non-zero but saves the body. The curl manual also says \`-f\` is *not fail-safe*, especially for authentication responses (401 and 407), so for auth-sensitive calls also record \`-w "%{http_code}"\` and check it explicitly.
+- **Keep tokens out of \`ps\` and shell history.** A header typed as \`-H "Authorization: Bearer abc..."\` is visible to other users in the process list and stored in your history. \`-H @file\` reads headers from a file whose permissions you control (\`chmod 600\`).
+
+When a call is slow, \`-w\` can split the latency by network layer instead of guessing:
+
+\`\`\`bash
+curl -sS -o /dev/null https://api.northstar.example/v1/health \\
+  -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first_byte=%{time_starttransfer} total=%{time_total}\\n"
+# dns=0.012 tcp=0.034 tls=0.071 first_byte=1.840 total=1.852
+\`\`\`
+
+Each value is cumulative seconds *from the start*, so subtract neighbours: DNS took 12 ms, TCP 22 ms, TLS 37 ms, but the server needed about 1.77 s between the finished handshake and its first byte. The network is fine; the API itself is slow (or rate-limiting you), so tuning your client will not help and the right move is to ask the API owner or add backoff.`,
+        },
+        {
+          type: 'callout',
+          tone: 'mistake',
+          title: 'The Silent `curl` Bug That Corrupts Data Lakes',
+          md: `Without \`-f\` (\`--fail\`), running \`curl -s https://api.example.com/daily.csv -o daily.csv\` when the server returns **\`503 Service Unavailable\`** STILL exits with code \`0\` (success!)—and silently writes an HTML error page into \`daily.csv\`! Always use \`curl -fsSL\` (or \`--fail-with-body\` to keep the error JSON) in scripts, and check the status code explicitly for authenticated calls.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m2-l3-q1',
+              prompt:
+                'Why is the `-f` (`--fail`) flag essential when using `curl` inside an automated Bash ingestion script?',
+              options: [
+                'It forces `curl` to download faster using UDP',
+                'Without `-f`, `curl` exits with status `0` even on HTTP 404 or 500 errors, silently saving an error page as if the download succeeded',
+                'It automatically ignores expired TLS certificates',
+                'It formats JSON responses into CSV automatically',
+              ],
+              answer: 1,
+              explanation:
+                'By default `curl` considers any completed HTTP exchange a success (`exit 0`), even a `404` or `503`. Adding `-f` makes `curl` exit with code 22 on HTTP 4xx/5xx responses so `set -e` or Airflow catches the failure. (The curl manual notes `-f` is not fail-safe for some authentication responses such as 401/407, so for authenticated calls also check the status code with `-w`.)',
+              tags: ['curl', 'api-ingestion'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## SSH Keys & Bastion Config (\`~/.ssh/config\`)
 
 Password logins over SSH are vulnerable to brute-force attacks and disabled on almost every cloud host. Instead, data engineers use **Ed25519 asymmetric keypairs** (faster, shorter, and more secure than legacy RSA):
 
@@ -831,12 +902,52 @@ ssh-keygen -t ed25519 -C "engineer@northstar.example"
 
 # Lock down the PRIVATE key so ONLY your user can read/write it (octal 600)
 chmod 600 ~/.ssh/id_ed25519
-\`\`\`
-
-- **Public key (\`.pub\`):** Safe to upload to GitHub or a remote server's \`~/.ssh/authorized_keys\`.
-- **Private key (no extension):** **NEVER** share, email, or commit to Git! OpenSSH refuses to use a private key if group/other users can read it (e.g., \`644\`), throwing \`UNPROTECTED PRIVATE KEY FILE!\`.
-
-To avoid typing \`ssh -i ~/.ssh/id_ed25519 ubuntu@203.0.113.10\` every time, define clean aliases in \`~/.ssh/config\`:
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p1-m2-l3-q2',
+              prompt:
+                'To generate a modern, secure SSH keypair recommended for GitHub and cloud bastions, run `ssh-keygen -t ___`.',
+              answers: [['ed25519']],
+              explanation:
+                '`ed25519` generates an elliptic-curve Ed25519 keypair, which is faster, shorter, and cryptographically stronger than legacy RSA defaults.',
+              tags: ['ssh', 'security-basics'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `- **Public key (\`.pub\`):** Safe to upload to GitHub or a remote server's \`~/.ssh/authorized_keys\`.
+- **Private key (no extension):** **NEVER** share, email, or commit to Git! OpenSSH refuses to use a private key if group/other users can read it (e.g., \`644\`), throwing \`UNPROTECTED PRIVATE KEY FILE!\`.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m2-l3-q3',
+              prompt:
+                'You copy your SSH private key to a new Linux laptop and `ssh` aborts with `WARNING: UNPROTECTED PRIVATE KEY FILE! Permissions 0644 are too open.` Which command fixes it?',
+              options: [
+                '`chmod 777 ~/.ssh/id_ed25519`',
+                '`chmod 600 ~/.ssh/id_ed25519`',
+                '`chmod 644 ~/.ssh/id_ed25519`',
+                '`curl -k ~/.ssh/id_ed25519`',
+              ],
+              answer: 1,
+              explanation:
+                'OpenSSH insists that private keys be readable/writable ONLY by their owner (`600` = `rw-------`), rejecting keys readable by group or other users (`644` or `777`).',
+              tags: ['ssh', 'permissions'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `To avoid typing \`ssh -i ~/.ssh/id_ed25519 ubuntu@203.0.113.10\` every time, define clean aliases in \`~/.ssh/config\`:
 
 \`\`\`sshconfig
 Host northstar-bastion
@@ -850,6 +961,19 @@ Now \`ssh northstar-bastion\` connects cleanly—and you can even tunnel a priva
 \`\`\`bash
 ssh -N -L 15432:warehouse.internal:5432 northstar-bastion
 \`\`\`
+
+### Reaching a Private Host in One Hop: \`ProxyJump\`
+
+Tunnels (\`-L\`) forward a single port. To log in to a private host that is only reachable *through* the bastion, add a jump directive and let SSH chain the two connections for you:
+
+\`\`\`sshconfig
+Host warehouse-host
+    HostName warehouse.internal
+    User ubuntu
+    ProxyJump northstar-bastion      # same as: ssh -J northstar-bastion ubuntu@warehouse.internal
+\`\`\`
+
+\`ssh warehouse-host\` now authenticates to the bastion and then to the inner host, and your private key never leaves your laptop (unlike agent forwarding, which exposes your agent to the bastion). To avoid retyping the key passphrase all day, add \`AddKeysToAgent yes\` to your \`Host *\` block so \`ssh-agent\` keeps the unlocked key in memory for the session.
 
 ### Worked Walkthrough: Reading \`curl -v\` Output Like an On-Call Engineer
 
@@ -928,61 +1052,8 @@ flowchart TD
 \`\`\``,
         },
         {
-          type: 'callout',
-          tone: 'mistake',
-          title: 'The Silent `curl` Bug That Corrupts Data Lakes',
-          md: `Without \`-f\` (\`--fail\`), running \`curl -s https://api.example.com/daily.csv -o daily.csv\` when the server returns **\`503 Service Unavailable\`** STILL exits with code \`0\` (success!)—and silently writes an HTML error page into \`daily.csv\`! Always use \`curl -fsSL\` in scripts.`,
-        },
-        {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m2-l3-q1',
-              prompt:
-                'Why is the `-f` (`--fail`) flag essential when using `curl` inside an automated Bash ingestion script?',
-              options: [
-                'It forces `curl` to download faster using UDP',
-                'Without `-f`, `curl` exits with status `0` even on HTTP 404 or 500 errors, silently saving an error page as if the download succeeded',
-                'It automatically ignores expired TLS certificates',
-                'It formats JSON responses into CSV automatically',
-              ],
-              answer: 1,
-              explanation:
-                'By default `curl` considers any completed HTTP exchange a success (`exit 0`)—even a `401` or `503`! Adding `-f` forces `curl` to return a non-zero exit code on HTTP 4xx/5xx responses so `set -e` or Airflow catches the failure.',
-              tags: ['curl', 'api-ingestion'],
-            },
-            {
-              kind: 'fill',
-              id: 'p1-m2-l3-q2',
-              prompt:
-                'To generate a modern, secure SSH keypair recommended for GitHub and cloud bastions, run `ssh-keygen -t ___`.',
-              answers: [['ed25519']],
-              explanation:
-                '`ed25519` generates an elliptic-curve Ed25519 keypair, which is faster, shorter, and cryptographically stronger than legacy RSA defaults.',
-              tags: ['ssh', 'security-basics'],
-            },
-          ],
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m2-l3-q3',
-              prompt:
-                'You copy your SSH private key to a new Linux laptop and `ssh` aborts with `WARNING: UNPROTECTED PRIVATE KEY FILE! Permissions 0644 are too open.` Which command fixes it?',
-              options: [
-                '`chmod 777 ~/.ssh/id_ed25519`',
-                '`chmod 600 ~/.ssh/id_ed25519`',
-                '`chmod 644 ~/.ssh/id_ed25519`',
-                '`curl -k ~/.ssh/id_ed25519`',
-              ],
-              answer: 1,
-              explanation:
-                'OpenSSH insists that private keys be readable/writable ONLY by their owner (`600` = `rw-------`), rejecting keys readable by group or other users (`644` or `777`).',
-              tags: ['ssh', 'permissions'],
-            },
             {
               kind: 'truefalse',
               id: 'p1-m2-l3-q4',

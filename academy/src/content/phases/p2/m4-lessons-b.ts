@@ -500,13 +500,14 @@ export const lessonPandasScale: Lesson = {
   title: 'pandas at scale: dtypes, memory, chunking — and when to use Polars or DuckDB',
   summary:
     'Measure and cut DataFrame memory with the right dtypes, process files bigger than RAM in chunks, replace slow row-wise apply with vectorised code, and recognise when pandas is the wrong tool.',
-  minutes: 60,
+  minutes: 85,
   objectives: [
     'Measure DataFrame memory with memory_usage(deep=True)',
     'Reduce memory with category, downcast integers and nullable dtypes',
     'Aggregate a large CSV in chunks with read_csv(chunksize=...)',
     'Replace row-wise apply/iterrows with vectorised expressions',
     'Decide between pandas, Polars, DuckDB and a database for a given job',
+    'Run a lazy Polars query and a parameterised DuckDB query on a CSV file (optional, heavy downloads)',
   ],
   blocks: [
     {
@@ -625,14 +626,14 @@ lines["band"] = np.select([lines["revenue"] >= 100, lines["revenue"] >= 20], ["h
 
 ## When pandas is the wrong tool
 
-- **Polars** — a DataFrame library written in Rust with a lazy query optimiser, multi-threaded execution and streaming for larger-than-RAM data. Often 5–20× faster than pandas on group-bys and joins and far more memory-efficient. Great default for new single-machine pipelines; the vault's lesson *PY-11 Vectorized Processing with Polars* covers it.
+- **Polars** — a DataFrame library written in Rust with a lazy query optimiser, multi-threaded execution and streaming for larger-than-RAM data. Usually much faster than pandas on group-bys and joins and lighter on memory (how much depends on the query: measure your own data). Great default for new single-machine pipelines; the vault's lesson *PY-11 Vectorized Processing with Polars* covers it.
 - **DuckDB** — an in-process analytical SQL database. \`duckdb.sql("SELECT country, sum(quantity*unit_price) FROM 'data/order_lines.csv' GROUP BY 1")\` scans CSV/Parquet directly, spills to disk when memory runs out, and plays well with pandas/Polars. Ideal when the transformation is naturally SQL. You meet it again with dbt in Phase 4.
 - **A database / warehouse** — when the data already lives there, push the work down with SQL instead of pulling millions of rows into Python.
 - **Spark** (Phase 5) — when data truly exceeds one machine.
 
 pandas remains the most widely known DataFrame API, with the deepest ecosystem (Excel, plotting, scikit-learn), which is why this course teaches it first. The concepts — vectorisation, dtypes, joins, group-bys, tidy long data — transfer directly to every tool above.
 
-Neither Polars nor DuckDB runs in this browser sandbox; both install locally in seconds with \`uv add polars duckdb\` (Module 2) on macOS and Linux and run comfortably on an 8 GB laptop.
+Both install locally in seconds with \`uv add polars duckdb\` (Module 2) on macOS and Linux and run comfortably on an 8 GB laptop. They also run in this browser (Polars 72 MB and DuckDB 49 MB to download once): try them in the hands-on section after the first exercise.
 
 ## How a data team uses this
 
@@ -752,6 +753,301 @@ assert all(c == 700 for c in _calls), f"every read_csv call must pass the chunks
         ],
       },
     },
+    {
+      type: 'text',
+      md: md`
+## Try them: Polars and DuckDB in the browser
+
+Both libraries are part of this browser runtime, so you can run real Polars and DuckDB code here. The price is the download: the Polars wheel is about **72 MB** and the DuckDB wheel about **49 MB**, fetched the first time an exercise needs them (the browser caches them afterwards). Everything lives in one browser tab, so on the 8 GB Linux laptop **run each of the two exercises below once**, close other heavy tabs first, and do not re-run them in a loop. The browser runs them single-threaded (WebAssembly), so you will not see their speed advantage here; the point is the API. This runtime has Polars 1.18 and DuckDB 1.1; locally \`uv add polars duckdb\` installs newer releases, and the calls in this lesson work the same.
+
+### Polars: expressions and a lazy query
+
+The pandas pipeline you wrote above, and the same job in Polars:
+
+\`\`\`python
+# pandas: eager, each step runs immediately
+(lines.query("status != 'returned'")
+      .assign(revenue=lambda d: d["quantity"] * d["unit_price"])
+      .groupby("country")["revenue"].sum().round(2).sort_values(ascending=False))
+
+# Polars: describe the query first, run it once at the end
+import polars as pl
+(pl.scan_csv("data/order_lines.csv")                  # a LazyFrame: nothing has been read yet
+   .filter(pl.col("status") != "returned")
+   .group_by("country")
+   .agg((pl.col("quantity") * pl.col("unit_price")).sum().round(2).alias("revenue"))
+   .sort("revenue", descending=True)
+   .collect())                                        # the optimiser plans the whole query, then runs it
+\`\`\`
+
+Three ideas carry over to every Polars script:
+
+- **Expressions.** \`pl.col("quantity") * pl.col("unit_price")\` is not a number or a column of numbers yet; it is a *description* of a computation that \`filter\`, \`select\`, \`with_columns\` and \`agg\` evaluate. There is no row index and no in-place mutation: each step returns a new frame.
+- **Lazy execution.** \`scan_csv\` returns a \`LazyFrame\`. Because Polars sees the entire query before running it, it can read only the columns the query uses and apply filters while reading (*projection* and *predicate pushdown*). \`.explain()\` prints the plan it chose; \`pl.read_csv\` is the eager version that loads everything first, and \`.lazy()\` turns any DataFrame into a LazyFrame.
+
+**Browser caveat.** Polars compiled to WebAssembly scans files slowly: when this lesson was checked (Pyodide 0.27.2 with Polars 1.18), \`pl.scan_csv(...).collect()\` took 8 to 17 seconds even for this 3,000-line file and once failed with a \`capacity overflow\` error, while \`pl.read_csv(path).lazy()\` takes a few milliseconds. The exercise below therefore builds its LazyFrame with \`pl.read_csv(path).lazy()\`. On your own machine use \`pl.scan_csv\`, which is the form that benefits from pushdown on big files.
+- **Row order is not guaranteed after \`group_by\`.** pandas sorts the group keys for you; Polars does not unless you pass \`maintain_order=True\` or add an explicit \`.sort(...)\`. Tests and exports that depend on order must sort.
+
+### DuckDB: SQL straight over files
+
+\`\`\`python
+import duckdb
+
+duckdb.sql("""
+    SELECT country, round(sum(quantity * unit_price), 2) AS revenue
+    FROM 'data/order_lines.csv'               -- the file is the table; types are detected from the data
+    WHERE status <> 'returned'
+    GROUP BY country ORDER BY revenue DESC
+""").fetchall()                               # a list of tuples; .df() gives a pandas DataFrame
+\`\`\`
+
+DuckDB runs inside your Python process (no server, one \`pip\`/\`uv\` install), queries CSV and Parquet **in place**, and can also query a pandas DataFrame by its variable name. When a value comes from outside, pass it as a **parameter** (\`WHERE status = ?\` with \`duckdb.execute(sql, [status])\`) instead of formatting it into the SQL text: a status of \`x' OR '1'='1\` pasted into an f-string rewrites your query, a parameter stays data. Locally DuckDB also spills large sorts, joins and aggregations to disk when they outgrow RAM, which is why it is the usual answer to "this join does not fit in pandas".
+
+### Choosing between them
+
+| Situation | Reach for |
+|---|---|
+| Fits in memory, you need the wider ecosystem (plotting, scikit-learn, Excel) or the team knows it | pandas |
+| A repeated multi-step transformation you want expressed once, with a query optimiser and a smaller memory footprint | Polars (lazy) |
+| The logic is SQL-shaped (joins, window functions, ad-hoc questions) and the data sits in CSV/Parquet files, possibly larger than RAM | DuckDB |
+| The data already lives in a warehouse or database | SQL there, and move only the result |
+
+No tool wins everywhere, and published speed-ups depend on the query and the data: when it matters, time the three on your own file with the same output check.
+`,
+    },
+    {
+      type: 'callout',
+      tone: 'warning',
+      title: 'Heavy downloads: run once, not on repeat',
+      md: md`The first run of the Polars exercise downloads about **72 MB**, the first run of the DuckDB exercise about **49 MB**. Memory use is real too: each library is loaded into the same browser tab as the editor. On the old 8 GB laptop run each exercise once, keep other tabs closed, and use the hints before pressing **Run** again. They are optional: the rest of the course does not depend on them.`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p2-q-polars-lazy',
+          prompt: 'In `pl.scan_csv("big.csv").filter(...).group_by("country").agg(...)`, when is the file actually read?',
+          options: [
+            'At `scan_csv`',
+            'At `filter`',
+            'When `.collect()` is called (or another call that runs the query)',
+            'Never: LazyFrames cannot return data',
+          ],
+          answer: 2,
+          explanation: '`scan_csv` and the following calls only build a query plan. `.collect()` optimises and runs it, which is what lets Polars read just the needed columns and apply the filter while reading.',
+          tags: ['polars', 'python-pandas'],
+        },
+        {
+          kind: 'truefalse',
+          id: 'p2-q-polars-order',
+          prompt: 'Like pandas, Polars `group_by(...).agg(...)` returns the groups sorted by key, so you never need an explicit sort.',
+          answer: false,
+          explanation: 'Group order is not guaranteed unless you pass `maintain_order=True` (first-appearance order) or call `.sort(...)`. Anything that depends on row order (tests, exports) must sort explicitly.',
+          tags: ['polars'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p2-q-duckdb-params',
+          prompt: 'Why call `duckdb.execute("... WHERE status = ?", [status])` instead of building the SQL with an f-string?',
+          options: [
+            'Parameters make the query run on more threads',
+            'The value is passed as data, so quotes or SQL fragments in it cannot change the query',
+            'f-strings are not allowed in Python 3.12',
+            'DuckDB can only read files through parameters',
+          ],
+          answer: 1,
+          explanation: 'A parameter is bound as a value. An input such as `x\' OR \'1\'=\'1` in an f-string becomes part of the SQL text and changes what the query does (SQL injection).',
+          tags: ['duckdb', 'sql-injection'],
+        },
+      ],
+    },
+    {
+      type: 'exercise',
+      exercise: {
+        kind: 'python',
+        id: 'p2-ex-polars-revenue',
+        title: 'Polars: revenue per country with a lazy query (downloads ~72 MB)',
+        difficulty: 'intermediate',
+        packages: ['polars'],
+        tags: ['polars', 'python-dataframes'],
+        files: { 'data/order_lines.csv': ORDER_LINES_CSV },
+        prompt: md`**First run downloads about 72 MB (Polars). Run this exercise once, not in a loop.**
+
+Implement \`revenue_by_country(path)\` with the **lazy** Polars API: load the file with \`pl.read_csv(path)\`, switch to a LazyFrame with \`.lazy()\` (on your own machine you would use \`pl.scan_csv(path)\`; in the browser it is far too slow, see the caveat above), drop the lines whose \`status\` is \`"returned"\`, group by \`country\`, compute \`revenue\` as the sum of \`quantity * unit_price\` rounded to 2 decimals, sort by \`revenue\` from highest to lowest, and \`collect()\` into a \`polars.DataFrame\` with exactly the columns \`country\` and \`revenue\`.`,
+        starter: md`import polars as pl
+
+
+def revenue_by_country(path):
+    lazy = pl.read_csv(path).lazy()
+    return lazy.collect()  # TODO: filter, group_by, agg, sort, then collect
+
+
+result = revenue_by_country("data/order_lines.csv")
+print(result)
+`,
+        hints: [
+          'Start from \`pl.read_csv(path).lazy()\` and chain on the LazyFrame: \`.filter(pl.col("status") != "returned")\` removes the returned lines.',
+          '\`.group_by("country").agg((pl.col("quantity") * pl.col("unit_price")).sum().round(2).alias("revenue"))\` builds one row per country with the column named \`revenue\`.',
+          'Finish with \`.sort("revenue", descending=True).collect()\`. Group order is not guaranteed, so the sort is not optional.',
+        ],
+        solution: md`import polars as pl
+
+
+def revenue_by_country(path):
+    return (
+        pl.read_csv(path)
+        .lazy()
+        .filter(pl.col("status") != "returned")
+        .group_by("country")
+        .agg((pl.col("quantity") * pl.col("unit_price")).sum().round(2).alias("revenue"))
+        .sort("revenue", descending=True)
+        .collect()
+    )
+
+
+result = revenue_by_country("data/order_lines.csv")
+print(result)
+`,
+        solutionExplanation: md`Nothing runs until \`collect()\`: \`lazy()\`, \`filter\`, \`group_by\`, \`agg\` and \`sort\` only build a plan, and Polars then optimises it as a whole (with \`scan_csv\` on a big file it would also read just the three needed columns and filter while reading). \`pl.col("quantity") * pl.col("unit_price")\` is an *expression*, evaluated column-wise inside \`agg\`; \`.alias\` names the result. Because \`group_by\` does not promise any order, the explicit \`sort\` is what makes the output deterministic (and testable). The same query in pandas needs \`query\`/\`assign\`/\`groupby\`/\`sort_values\` and materialises every intermediate frame.`,
+        tests: [
+          {
+            name: 'returns a Polars DataFrame with country and revenue',
+            code: md`import polars as pl
+r = revenue_by_country("data/order_lines.csv")
+assert isinstance(r, pl.DataFrame), f"collect() the lazy query into a DataFrame, got {type(r).__name__}"
+assert r.columns == ["country", "revenue"], r.columns`,
+          },
+          {
+            name: 'revenue excludes returned lines and is rounded',
+            code: md`import csv
+expected = {}
+with open("data/order_lines.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        if row["status"] != "returned":
+            expected[row["country"]] = expected.get(row["country"], 0.0) + int(row["quantity"]) * float(row["unit_price"])
+r = revenue_by_country("data/order_lines.csv")
+got = dict(zip(r["country"].to_list(), r["revenue"].to_list()))
+assert set(got) == set(expected), f"countries: {sorted(got)}"
+assert all(abs(got[c] - round(expected[c], 2)) < 0.005 for c in expected), f"got {got}, expected {expected}"`,
+          },
+          {
+            name: 'sorted from the highest revenue to the lowest',
+            code: md`r = revenue_by_country("data/order_lines.csv")
+values = r["revenue"].to_list()
+assert len(values) == 5 and values == sorted(values, reverse=True), values`,
+          },
+          {
+            name: 'the query is built lazily and collected once',
+            code: md`import polars as pl
+_orig = pl.LazyFrame.collect
+_calls = []
+def _spy(self, *a, **kw):
+    _calls.append(1)
+    return _orig(self, *a, **kw)
+pl.LazyFrame.collect = _spy
+try:
+    revenue_by_country("data/order_lines.csv")
+finally:
+    pl.LazyFrame.collect = _orig
+assert _calls, "build a LazyFrame (.lazy()) and call .collect() so Polars can plan the whole query"
+assert len(_calls) == 1, f"collect once at the end, not after every step ({len(_calls)} collects)"`,
+          },
+        ],
+      },
+    },
+    {
+      type: 'exercise',
+      exercise: {
+        kind: 'python',
+        id: 'p2-ex-duckdb-sql-csv',
+        title: 'DuckDB: SQL over a CSV file with parameters (downloads ~49 MB)',
+        difficulty: 'intermediate',
+        packages: ['duckdb'],
+        tags: ['duckdb', 'sql-injection', 'python-dataframes'],
+        files: { 'data/order_lines.csv': ORDER_LINES_CSV },
+        prompt: md`**First run downloads about 49 MB (DuckDB). Run this exercise once, not in a loop.**
+
+Query \`data/order_lines.csv\` with DuckDB SQL; never format values into the SQL text.
+
+1. \`revenue_by_country(path, status)\` returns a list of \`(country, revenue)\` tuples for the order lines with that \`status\`: revenue is \`sum(quantity * unit_price)\` rounded to 2 decimals, highest revenue first. Pass both the \`path\` and the \`status\` as **parameters** (\`?\`); \`read_csv(?)\` accepts the file name as a parameter.
+2. \`status_counts(path)\` returns a dict mapping each \`status\` to its number of lines.`,
+        starter: md`import duckdb
+
+
+def revenue_by_country(path, status):
+    return []  # TODO: SELECT ... FROM read_csv(?) WHERE status = ? ...
+
+
+def status_counts(path):
+    return {}  # TODO: GROUP BY status
+
+
+print(revenue_by_country("data/order_lines.csv", "shipped"))
+print(status_counts("data/order_lines.csv"))
+`,
+        hints: [
+          'The call shape is \`duckdb.execute(sql, [path, status]).fetchall()\`. The two \`?\` placeholders are filled in order.',
+          'The query: \`SELECT country, round(sum(quantity * unit_price), 2) AS revenue FROM read_csv(?) WHERE status = ? GROUP BY country ORDER BY revenue DESC\`.',
+          'For the counts: \`SELECT status, count(*) FROM read_csv(?) GROUP BY status\`, then \`dict(rows)\`.',
+        ],
+        solution: md`import duckdb
+
+
+def revenue_by_country(path, status):
+    return duckdb.execute(
+        """
+        SELECT country, round(sum(quantity * unit_price), 2) AS revenue
+        FROM read_csv(?)
+        WHERE status = ?
+        GROUP BY country
+        ORDER BY revenue DESC, country
+        """,
+        [path, status],
+    ).fetchall()
+
+
+def status_counts(path):
+    rows = duckdb.execute("SELECT status, count(*) FROM read_csv(?) GROUP BY status", [path]).fetchall()
+    return dict(rows)
+
+
+print(revenue_by_country("data/order_lines.csv", "shipped"))
+print(status_counts("data/order_lines.csv"))
+`,
+        solutionExplanation: md`\`read_csv(?)\` makes the CSV a table (column types are detected from the data, so \`quantity\` is an integer and \`unit_price\` a double), and the whole aggregation runs inside DuckDB; Python only receives the five result tuples. The status and the path are bound as parameters, so a hostile or merely odd value (an apostrophe in a name, \`x' OR '1'='1\`) is treated as data and simply matches no row, which the injection test checks. \`ORDER BY revenue DESC, country\` adds a tie-breaker so the output is deterministic. \`fetchall()\` returns tuples; \`.df()\` would return the same result as a pandas DataFrame.`,
+        tests: [
+          {
+            name: 'revenue per country for one status',
+            code: md`import csv
+expected = {}
+with open("data/order_lines.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        if row["status"] == "shipped":
+            expected[row["country"]] = expected.get(row["country"], 0.0) + int(row["quantity"]) * float(row["unit_price"])
+r = revenue_by_country("data/order_lines.csv", "shipped")
+assert isinstance(r, list) and all(isinstance(t, tuple) and len(t) == 2 for t in r), f"expected a list of (country, revenue) tuples, got {r!r}"
+assert {c: v for c, v in r} == {c: round(v, 2) for c, v in expected.items()}, f"got {r}"
+assert [v for _, v in r] == sorted((v for _, v in r), reverse=True), "highest revenue first"`,
+          },
+          {
+            name: 'values are parameters, not pasted into the SQL',
+            code: md`r = revenue_by_country("data/order_lines.csv", "x' OR '1'='1")
+assert r == [], f"a hostile status must match nothing; got {len(r)} rows (are you formatting it into the SQL?)"
+assert revenue_by_country("data/order_lines.csv", "placed") != []`,
+          },
+          {
+            name: 'status counts',
+            code: md`import csv
+from collections import Counter
+with open("data/order_lines.csv", newline="") as f:
+    expected = dict(Counter(row["status"] for row in csv.DictReader(f)))
+got = status_counts("data/order_lines.csv")
+assert got == expected, f"got {got}, expected {expected}"`,
+          },
+        ],
+      },
+    },
   ],
   commonMistakes: [
     'Measuring memory without `deep=True` and concluding strings are cheap.',
@@ -760,8 +1056,18 @@ assert all(c == 700 for c in _calls), f"every read_csv call must pass the chunks
     'Combining chunk results with `+` instead of `.add(..., fill_value=0)`, producing NaN for keys missing in a chunk.',
     'Chunking a computation that is not decomposable (median, distinct count) and getting wrong answers.',
     'Using `apply(axis=1)` / `iterrows()` for arithmetic that one vectorised expression can do.',
+    'Building a DuckDB query with an f-string from outside input instead of binding parameters (`?`).',
+    'Relying on Polars `group_by` returning groups in a stable order without sorting.',
   ],
   troubleshooting: [
+    {
+      problem: 'The Polars or DuckDB exercise sits on "Loading" for a long time on the first run',
+      fix: 'The runtime is downloading the library (Polars about 72 MB, DuckDB about 49 MB). Wait for it once; the browser caches it afterwards. On a slow connection or an 8 GB machine, close other tabs and do not re-run it repeatedly.',
+    },
+    {
+      problem: 'pl.scan_csv(...).collect() takes many seconds in the browser exercise',
+      fix: 'File scanning is slow in the WebAssembly build of Polars. Use pl.read_csv(path).lazy() in the browser; use pl.scan_csv on your own machine, where it is the fast path for big files.',
+    },
     {
       problem: 'The Python process is "Killed" or the laptop freezes while loading a CSV',
       fix: 'Out of memory. Add `usecols=` and `dtype=`, test with `nrows=100_000`, process with `chunksize=`, or query the file with DuckDB/Polars instead of loading it whole.',
@@ -780,6 +1086,9 @@ assert all(c == 700 for c in _calls), f"every read_csv call must pass the chunks
     { title: 'pandas: Categorical data', url: 'https://pandas.pydata.org/docs/user_guide/categorical.html', publisher: PANDAS },
     { title: 'pandas: Enhancing performance', url: 'https://pandas.pydata.org/docs/user_guide/enhancingperf.html', publisher: PANDAS },
     { title: 'Polars user guide', url: 'https://docs.pola.rs/', publisher: 'Polars' },
+    { title: 'Polars: lazy API and query optimisations', url: 'https://docs.pola.rs/user-guide/concepts/lazy-api/', publisher: 'Polars' },
+    { title: 'DuckDB: Python DB API (parameters)', url: 'https://duckdb.org/docs/stable/clients/python/dbapi', publisher: 'DuckDB Foundation' },
+    { title: 'DuckDB: CSV import', url: 'https://duckdb.org/docs/stable/data/csv/overview', publisher: 'DuckDB Foundation' },
     { title: 'DuckDB: Python API', url: 'https://duckdb.org/docs/stable/clients/python/overview', publisher: 'DuckDB Foundation' },
   ],
 };

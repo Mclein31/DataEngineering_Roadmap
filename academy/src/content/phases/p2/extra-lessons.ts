@@ -12,17 +12,30 @@ const ROWS = JSON.stringify([
   { order_id: '1006', email: 'fay@example.com', amount: '80', country: 'uk' },
 ], null, 2);
 
+/** Nine API records for the Pydantic exercise: indexes 0 and 8 are valid, 1..7 each break the contract differently. */
+const API_BATCH = JSON.stringify([
+  { order_id: '1001', email: 'ana@example.com', amount: '19.90', country: 'de' },
+  { order_id: 1002, email: 'bo(at)example.com', amount: 5, country: 'FR' },
+  { order_id: 'abc', email: 'chloe@example.com', amount: '12.50', country: 'ES' },
+  { order_id: 1004, email: 'dan@example.com', amount: '-3', country: 'UK' },
+  { order_id: 1005, email: 'eve@example.com', amount: 'free', country: 'XX' },
+  { order_id: 1006, email: 'fay@example.com', amount: '1.999', country: 'DE' },
+  { order_id: 1007, email: 'gus@example.com', amount: '7.50', country: 'FR', coupon: 'SPRING' },
+  { order_id: 1008, email: 'hana@example.com', amount: '7.50' },
+  { order_id: 1009, email: 'ivo@example.com', amount: 80, country: 'UK' },
+], null, 2);
+
 /* ================= Validation, dead-letter quarantine & CLI ================= */
 export const validationCliLesson: Lesson = {
   id: 'p2-validation-cli',
   title: 'Validating Records, Quarantining Bad Rows and Building a CLI',
   summary: 'Enforce a data contract on incoming rows, route failures to a dead-letter list with reasons, and expose the job through a safe argparse command line.',
-  minutes: 60,
+  minutes: 80,
   tier: 'browser',
   objectives: [
     'Explain why ingestion code validates at the boundary and what a dead-letter (quarantine) store is for.',
     'Write a row validator that returns every problem, not just the first one.',
-    'Know what Pydantic v2 adds in production (types, coercion, JSON Schema) and when a hand-written validator is enough.',
+    'Model a data contract with Pydantic v2 (types, coercion, validators, `extra="forbid"`) and turn a ValidationError into a clear reject report.',
     'Build an argparse command line with required options, typed arguments, defaults and a --dry-run flag.',
     'Choose clear exit codes so schedulers know whether a run succeeded.',
   ],
@@ -109,29 +122,271 @@ flowchart LR
       md: md`
 ## Where Pydantic v2 fits
 
-Hand-written validators are fine for a handful of rules and teach you what is happening. In real projects most Python teams use **Pydantic v2** (pip/uv package \`pydantic\`), which turns the rules into a typed class:
+Hand-written validators are fine for a handful of rules and teach you what is happening. In real projects most Python teams use **Pydantic v2**, which turns the rules into a typed class. It is a third-party package (\`uv add pydantic\` locally), but this browser runtime ships Pydantic 2.10, so everything below runs here, including the graded exercise (declared with \`packages: ['pydantic']\`; the first run downloads about 6 MB).
 
 \`\`\`python
 from decimal import Decimal
 from typing import Literal
-from pydantic import BaseModel, EmailStr, Field, ValidationError   # EmailStr needs: uv add "pydantic[email]"
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 class Order(BaseModel):
+    model_config = ConfigDict(extra="forbid")          # unknown fields are errors, not silently dropped
     order_id: int = Field(gt=0)
-    email: EmailStr
-    amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    email: str
+    amount: Decimal = Field(ge=0, decimal_places=2)
     country: Literal["DE", "FR", "ES", "UK"]
 
+    @field_validator("country", mode="before")         # "before" sees the raw input, prior to type checking
+    @classmethod
+    def upper_country(cls, value):
+        return value.upper() if isinstance(value, str) else value
+
+    @field_validator("email")                          # default "after": sees an already-valid str
+    @classmethod
+    def email_has_at(cls, value):
+        if "@" not in value:
+            raise ValueError("must contain @")
+        return value
+
 try:
-    Order.model_validate({"order_id": "1001", "email": "ana@example.com", "amount": "19.90", "country": "DE"})
+    Order.model_validate({"order_id": "1001", "email": "ana@example.com", "amount": "19.90", "country": "de"})
 except ValidationError as exc:
-    print(exc.errors())          # list of dicts: loc, msg, type — one entry per failing field
+    print(exc.errors())          # list of dicts, one per failing field, so you get ALL problems at once
 \`\`\`
 
-Key facts: in the default (**lax**) mode Pydantic *coerces* compatible values (\`"1001"\` becomes \`1001\`), while \`strict=True\` refuses; \`model_validate\` takes a dict, \`model_validate_json\` takes JSON text, \`ValidationError.errors()\` lists every failing field (the same "collect all errors" behaviour you just designed by hand), and \`Order.model_json_schema()\` emits a JSON Schema that doubles as documentation for a data contract. It is a package, not part of the standard library, so the exercises in this browser sandbox implement the same idea by hand; the structure transfers directly. Settings can come from environment variables with the companion \`pydantic-settings\` package (\`BaseSettings\`), which is how production jobs read the database URL without hard-coding secrets.
+Key facts: in the default (**lax**) mode Pydantic *coerces* compatible values (\`"1001"\` becomes the integer \`1001\`, \`"19.90"\` a \`Decimal\`), while \`strict=True\` refuses; \`model_validate\` takes a dict, \`model_validate_json\` takes JSON text, and \`Order.model_json_schema()\` emits a JSON Schema that doubles as documentation for a data contract. Settings can come from environment variables with the companion \`pydantic-settings\` package (\`BaseSettings\`), which is how production jobs read the database URL without hard-coding secrets.
+
+### Reading a ValidationError
+
+Each entry of \`exc.errors()\` has a \`loc\` (the path to the field), a \`type\` and a \`msg\`. **Match on \`type\`, show \`msg\`**: types are short stable identifiers meant for programs, the message is human text.
+
+| \`type\` | Meaning | Example input |
+|---|---|---|
+| \`missing\` | a required field is absent | no \`country\` key |
+| \`int_parsing\` | text that cannot become an int | \`"abc"\` for \`order_id\` |
+| \`greater_than\`, \`greater_than_equal\` | a \`Field(gt=…)\` / \`Field(ge=…)\` bound failed | \`"-3"\` for \`amount\` |
+| \`decimal_parsing\`, \`decimal_max_places\` | not a number / too many decimals | \`"free"\`, \`"1.999"\` |
+| \`literal_error\` | not one of the allowed \`Literal\` values | \`"XX"\` for \`country\` |
+| \`extra_forbidden\` | an unknown field with \`extra="forbid"\` | a new \`coupon\` key |
+| \`value_error\` | your own validator raised \`ValueError\` | \`"bo(at)example.com"\` |
+
+Two production details. First, **\`extra\` defaults to \`"ignore"\`**: if the producer adds or renames a field, a default model silently drops it and your job stays green while the data changes shape. \`extra="forbid"\` turns schema drift into a visible reject (use \`"ignore"\` on purpose when you only want some fields from a wide payload). Second, **\`exc.errors()\` is not always JSON-serialisable**: for a \`value_error\` the \`ctx\` entry holds the exception object, so \`json.dumps(exc.errors())\` raises \`TypeError\`. Build your own small dict per error (as the exercise asks) or call \`exc.errors(include_context=False, include_url=False)\`.
 
 **When *not* to use it:** validating millions of rows per second row-by-row in pure Python is slow even with Pydantic's Rust core; for bulk columnar validation use vectorised checks in pandas/Polars/DuckDB SQL (\`WHERE amount < 0\`) and keep Pydantic for API payloads, configuration and smaller feeds.
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p2-val-x-extra',
+          prompt: 'A producer starts sending an extra `coupon` field. Your model is a plain `class Order(BaseModel)` with no `model_config`. What happens when you validate the new records?',
+          options: [
+            'A ValidationError with type `extra_forbidden`',
+            'They validate, and `coupon` is silently dropped from the model',
+            'They validate, and `coupon` becomes an attribute of the model',
+            'Pydantic raises a TypeError',
+          ],
+          answer: 1,
+          explanation: 'The default is `extra="ignore"`: unknown keys are discarded without a trace. Set `ConfigDict(extra="forbid")` to make schema drift a visible reject; `extra="allow"` would keep the field as an attribute.',
+          tags: ['pydantic', 'data-validation'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p2-val-x-before',
+          prompt: 'Which validator can turn the raw string `"de"` into `"DE"` *before* a `Literal["DE", "FR"]` field is checked?',
+          options: [
+            '`@field_validator("country")` with the default mode',
+            '`@field_validator("country", mode="before")`',
+            'None: Literal fields cannot be normalised',
+            '`Field(gt=0)`',
+          ],
+          answer: 1,
+          explanation: 'A `mode="before"` validator receives the raw input prior to type checking, so it can normalise it. The default (after) validator runs once the `Literal` check has already failed on `"de"`.',
+          tags: ['pydantic'],
+        },
+        {
+          kind: 'truefalse',
+          id: 'p2-val-x-errors-json',
+          prompt: '`json.dumps(exc.errors())` is always safe for a Pydantic `ValidationError`, so you can write it straight to the reject file.',
+          answer: false,
+          explanation: 'For errors raised by your own validators the `ctx` entry contains the exception object, which is not JSON-serialisable. Build a small dict (`field`, `type`, `message`) per error, or pass `include_context=False`.',
+          tags: ['pydantic', 'data-validation'],
+        },
+      ],
+    },
+    {
+      type: 'exercise',
+      exercise: {
+        kind: 'python',
+        id: 'p2-val-ex-pydantic-report',
+        title: 'Validate API records with Pydantic and report every rejection',
+        difficulty: 'intermediate',
+        tags: ['pydantic', 'data-validation', 'python-dicts'],
+        packages: ['pydantic'],
+        files: { 'api/orders_batch.json': API_BATCH },
+        prompt: md`
+\`api/orders_batch.json\` holds nine order records as a partner API delivered them. Some are valid, others each break the contract in a different way. (This exercise loads Pydantic 2 in your browser; the first run downloads about 6 MB.)
 
+1. Define \`class Order(BaseModel)\` with these fields and rules:
+   - \`order_id: int\`, greater than 0
+   - \`email: str\`, which must contain \`@\` (raise \`ValueError\` in a validator)
+   - \`amount: Decimal\`, at least 0 with at most 2 decimal places
+   - \`country: Literal["DE", "FR", "ES", "UK"]\`; lower-case input such as \`"de"\` must be accepted and normalised to upper case
+   - unknown fields are **errors** (\`extra="forbid"\`)
+2. Implement \`validate_records(records) -> (good, rejects)\`. \`good\` is the list of \`Order\` objects. \`rejects\` has one entry per invalid record: \`{"index": position_in_input, "errors": [{"field": "country", "type": "literal_error", "message": "..."}, ...]}\` with **one error dict per failing field** (\`field\` is the \`loc\` joined with dots, \`type\` and \`message\` come from Pydantic's \`type\` and \`msg\`). The report must be JSON-serialisable.
+`,
+        starter: md`
+import json
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+with open("api/orders_batch.json") as f:
+    records = json.load(f)
+
+
+class Order(BaseModel):
+    pass  # TODO: the four fields, their constraints, the validators and the config
+
+
+def validate_records(records):
+    return [], []  # TODO: (good, rejects)
+
+
+good, rejects = validate_records(records)
+print(len(good), "valid,", len(rejects), "rejected")
+print(json.dumps(rejects, indent=2))
+`,
+        hints: [
+          'Fields: `order_id: int = Field(gt=0)`, `amount: Decimal = Field(ge=0, decimal_places=2)`, `country: Literal["DE", "FR", "ES", "UK"]`. Put `model_config = ConfigDict(extra="forbid")` first in the class body.',
+          'Two validators, both `@field_validator("...")` stacked on a `@classmethod`: one for `email` that raises `ValueError("must contain @")`, and one for `country` with `mode="before"` that returns `value.upper()` when `value` is a string.',
+          'In `validate_records`, loop with `enumerate`, call `Order.model_validate(record)` inside `try`, and `except ValidationError as exc`. `exc.errors()` is a list of dicts with the keys `loc` (a tuple), `type` and `msg`.',
+          'Build each error as `{"field": ".".join(str(p) for p in err["loc"]), "type": err["type"], "message": err["msg"]}`. Do not append `exc.errors()` itself: its `ctx` entries cannot be serialised to JSON.',
+        ],
+        solution: md`
+import json
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+with open("api/orders_batch.json") as f:
+    records = json.load(f)
+
+
+class Order(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    order_id: int = Field(gt=0)
+    email: str
+    amount: Decimal = Field(ge=0, decimal_places=2)
+    country: Literal["DE", "FR", "ES", "UK"]
+
+    @field_validator("country", mode="before")
+    @classmethod
+    def normalise_country(cls, value):
+        return value.upper() if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def email_has_at(cls, value):
+        if "@" not in value:
+            raise ValueError("must contain @")
+        return value
+
+
+def validate_records(records):
+    good, rejects = [], []
+    for index, record in enumerate(records):
+        try:
+            good.append(Order.model_validate(record))
+        except ValidationError as exc:
+            rejects.append({
+                "index": index,
+                "errors": [
+                    {"field": ".".join(str(part) for part in err["loc"]), "type": err["type"], "message": err["msg"]}
+                    for err in exc.errors()
+                ],
+            })
+    return good, rejects
+
+
+good, rejects = validate_records(records)
+print(len(good), "valid,", len(rejects), "rejected")
+print(json.dumps(rejects, indent=2))
+`,
+        solutionExplanation: md`
+The model *is* the contract: types do the coercion (\`"1001"\` becomes \`1001\`, \`"19.90"\` becomes \`Decimal("19.90")\`), \`Field\` carries the numeric bounds, \`Literal\` the allowed countries, and \`extra="forbid"\` turns the unexpected \`coupon\` key into an \`extra_forbidden\` reject instead of a silent drop. The \`mode="before"\` validator runs on the raw input, which is why \`"de"\` can be fixed *before* the \`Literal\` check; an after-validator would only ever see the failed value.
+
+\`validate_records\` is the dead-letter pattern from the start of the lesson, with Pydantic doing the checking: record 4 (\`amount: "free"\`, \`country: "XX"\`) produces **two** error dicts from one \`ValidationError\`, so the producer gets the complete list in one go. Copying only \`field\`, \`type\` and \`message\` keeps the report JSON-ready; \`exc.errors()\` itself can hold exception objects in \`ctx\` and would crash \`json.dumps\`. In production you would also keep the original record next to the errors, as in the next exercise.
+`,
+        tests: [
+          { name: 'valid records are coerced and normalised', code: md`
+from decimal import Decimal
+good, rejects = validate_records(records)
+assert len(good) == 2, f"expected 2 valid records, got {len(good)}"
+a, b = good
+assert a.order_id == 1001 and isinstance(a.order_id, int), "order_id '1001' should be coerced to the int 1001"
+assert a.amount == Decimal("19.90") and isinstance(a.amount, Decimal), f"amount should be a Decimal, got {a.amount!r}"
+assert a.country == "DE", f"'de' should be normalised to 'DE', got {a.country!r}"
+assert b.order_id == 1009 and b.amount == Decimal("80") and b.country == "UK", b
+` },
+          { name: 'every invalid record is rejected with its input position', code: md`
+good, rejects = validate_records(records)
+assert [r["index"] for r in rejects] == [1, 2, 3, 4, 5, 6, 7], [r["index"] for r in rejects]
+` },
+          { name: 'error types are the Pydantic types, one entry per failing field', code: md`
+good, rejects = validate_records(records)
+got = {r["index"]: sorted((e["field"], e["type"]) for e in r["errors"]) for r in rejects}
+expected = {
+    1: [("email", "value_error")],
+    2: [("order_id", "int_parsing")],
+    3: [("amount", "greater_than_equal")],
+    4: [("amount", "decimal_parsing"), ("country", "literal_error")],
+    5: [("amount", "decimal_max_places")],
+    6: [("coupon", "extra_forbidden")],
+    7: [("country", "missing")],
+}
+assert got == expected, f"got {got}"
+` },
+          { name: 'the report is JSON-serialisable with a readable message', code: md`
+import json
+good, rejects = validate_records(records)
+text = json.dumps(rejects)
+for r in rejects:
+    assert set(r) == {"index", "errors"}, f"keys of a reject entry: {sorted(r)}"
+    for e in r["errors"]:
+        assert set(e) == {"field", "type", "message"}, f"keys of an error: {sorted(e)}"
+        assert isinstance(e["message"], str) and e["message"].strip(), "message must be a non-empty string"
+assert any("@" in e["message"] for r in rejects for e in r["errors"]), "the email message should mention @"
+` },
+          { name: 'the model is a strict contract (JSON Schema)', code: md`
+schema = Order.model_json_schema()
+assert sorted(schema["required"]) == ["amount", "country", "email", "order_id"], schema["required"]
+assert schema.get("additionalProperties") is False, "use extra='forbid' so unknown fields are rejected"
+` },
+          { name: 'works on any list, not just the sample file', code: md`
+good, rejects = validate_records([])
+assert good == [] and rejects == []
+good, rejects = validate_records([{"order_id": 1, "email": "a@b.co", "amount": "0", "country": "es"}, {"order_id": -1, "email": "a@b.co", "amount": "1", "country": "ES"}])
+assert len(good) == 1 and good[0].country == "ES"
+assert [(r["index"], r["errors"][0]["field"], r["errors"][0]["type"]) for r in rejects] == [(1, "order_id", "greater_than")], rejects
+` },
+        ],
+      },
+    },
+    {
+      type: 'callout',
+      tone: 'tip',
+      title: 'What a useful reject record contains',
+      md: md`A reject that says only "bad row" costs the producer an afternoon. Store, next to each rejected record: the **original input** exactly as received, **every error** (field, type, readable message), where it came from (**file name and line number**, or API page and cursor) and the **run id and timestamp**. With that, the source team can fix the cause and you can **replay** just the rejects once it is fixed, instead of re-running the whole night. Count rejects per error type as well: a sudden spike of \`decimal_parsing\` usually means the producer changed their number format, not that 4,000 customers made typos.`,
+    },
+    {
+      type: 'text',
+      md: md`
 ## A command line other people (and schedulers) can use
 
 A script nobody can run without editing its source is not a tool. The standard library's **argparse** turns a function into a command:
@@ -324,27 +579,85 @@ The validator **collects** instead of returning early, so row 5 (\`amount: free\
   ],
   troubleshooting: [
     { problem: 'argparse: error: the following arguments are required', fix: 'You passed fewer options than declared required=True. Print parser.print_help() or run with --help to see what the job needs.' },
-    { problem: 'ModuleNotFoundError: No module named pydantic', fix: 'Pydantic is a third-party package: uv add pydantic (add "pydantic[email]" for EmailStr). It is not available in the browser sandbox exercises.' },
+    { problem: 'ModuleNotFoundError: No module named pydantic (on your own machine)', fix: 'Pydantic is a third-party package: uv add pydantic (add "pydantic[email]" for EmailStr, which needs the separate email-validator package and is not available in the browser). In the browser exercise, declare packages: [\'pydantic\'] or just import it.' },
+    { problem: 'TypeError: Object of type ValueError is not JSON serializable when dumping exc.errors()', fix: 'Errors from your own validators keep the exception in ctx. Copy field, type and msg into your own dict, or call exc.errors(include_context=False, include_url=False).' },
   ],
   references: [
     { title: 'argparse — Parser for command-line options', url: 'https://docs.python.org/3/library/argparse.html', publisher: PY },
     { title: 'Pydantic v2 documentation', url: 'https://docs.pydantic.dev/latest/', publisher: 'Pydantic' },
+    { title: 'Pydantic: validation error types', url: 'https://docs.pydantic.dev/latest/errors/validation_errors/', publisher: 'Pydantic' },
+    { title: 'Pydantic: field validators (before / after)', url: 'https://docs.pydantic.dev/latest/concepts/validators/', publisher: 'Pydantic' },
+    { title: 'Pydantic: configuration (extra="forbid")', url: 'https://docs.pydantic.dev/latest/concepts/config/', publisher: 'Pydantic' },
     { title: 'Pydantic Settings', url: 'https://docs.pydantic.dev/latest/concepts/pydantic_settings/', publisher: 'Pydantic' },
     { title: 'sys.exit and exit status', url: 'https://docs.python.org/3/library/sys.html#sys.exit', publisher: PY },
   ],
 };
+
+/** A pretend partner API for the asyncio exercise: real latency (asyncio.sleep), data read from orders/<id>.json. */
+const SIM_API_PY = md`"""A pretend partner API. Latency is real (asyncio.sleep); records come from orders/<id>.json.
+
+api.get(order_id) is a coroutine. It raises TransientApiError (like an HTTP 503) for the first
+flaky[order_id] calls, NotFoundError (404) for ids in missing, and otherwise returns the record.
+Counters for you to inspect: api.calls[order_id], api.in_flight, api.max_in_flight and api.log
+(the order in which requests started).
+"""
+import asyncio
+import json
+
+
+class TransientApiError(Exception):
+    """HTTP 503 / 429: worth retrying."""
+
+
+class NotFoundError(Exception):
+    """HTTP 404: retrying can never help."""
+
+
+class SimApi:
+    def __init__(self, latency=0.1, flaky=None, missing=()):
+        self.latency = latency
+        self.flaky = dict(flaky or {})
+        self.missing = set(missing)
+        self.calls = {}
+        self.log = []
+        self.in_flight = 0
+        self.max_in_flight = 0
+
+    async def get(self, order_id):
+        self.calls[order_id] = self.calls.get(order_id, 0) + 1
+        self.log.append(order_id)
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await asyncio.sleep(self.latency)
+            if order_id in self.missing:
+                raise NotFoundError(f"order {order_id} not found")
+            if self.calls[order_id] <= self.flaky.get(order_id, 0):
+                raise TransientApiError(f"503 for order {order_id}")
+            with open(f"orders/{order_id}.json") as f:
+                return json.load(f)
+        finally:
+            self.in_flight -= 1
+`;
+
+const ORDER_FILES: Record<string, string> = {};
+for (let id = 1001; id <= 1012; id++) {
+  if (id === 1011) continue; // this order does not exist: the simulator answers 404
+  ORDER_FILES[`orders/${id}.json`] = JSON.stringify({ order_id: id, status: id % 3 === 0 ? 'shipped' : 'placed', total: 10 + (id % 7) * 5 });
+}
 
 /* ================= Concurrency & rate limiting ================= */
 export const concurrencyLesson: Lesson = {
   id: 'p2-concurrency-rate-limits',
   title: 'Concurrency for Ingestion: Threads, asyncio, Processes and Rate Limits',
   summary: 'Pick the right concurrency model for I/O-bound API pulls versus CPU-bound parsing, and respect API quotas with a token-bucket rate limiter.',
-  minutes: 65,
+  minutes: 85,
   tier: 'browser',
   objectives: [
     'Distinguish I/O-bound from CPU-bound work and explain what the GIL does and does not limit.',
     'Choose between threads, asyncio and multiprocessing for a given ingestion task.',
-    'Write a ThreadPoolExecutor fan-out and an asyncio gather with a semaphore (as code to run locally).',
+    'Write an asyncio fetcher that bounds concurrency with a semaphore and retries transient errors (graded here, against a simulated API) and read a ThreadPoolExecutor fan-out (local only).',
+    'Explain why a retry back-off must not hold a semaphore slot, and what gather, TaskGroup and timeout do on failure.',
     'Implement a testable token-bucket rate limiter with an injected clock.',
     'Keep concurrent jobs polite and safe: bounded parallelism, timeouts, idempotent writes.',
   ],
@@ -418,9 +731,9 @@ flowchart TD
     {
       type: 'text',
       md: md`
-## Threads and asyncio in practice (run these locally)
+## Threads: read-only code for your own machine
 
-These need a network and, for asyncio, an async HTTP client, so they are not run in the browser sandbox; the patterns are what matters.
+Threads and processes cannot run in this browser sandbox: the Python runtime has a single thread and cannot start processes. The thread example below is therefore **read-only**; run it locally after \`uv add requests\`. (Even \`asyncio.to_thread\` does not help in the browser: there it calls your function directly on the event loop, one call after another, so nothing becomes concurrent.)
 
 \`\`\`python
 # Threads with a blocking client. max_workers is your concurrency limit.
@@ -442,6 +755,33 @@ with ThreadPoolExecutor(max_workers=8) as pool:
             print("failed", oid, exc)      # collect failures; do not abort the batch
 \`\`\`
 
+## asyncio: one thread, and it does run here
+
+asyncio needs no extra threads, so it works in the browser and the exercise below runs it for real. The mental model: one **event loop** runs many **coroutines**. A coroutine runs until it reaches an \`await\` on something slow, then hands control back so the loop can run another one while the first waits. \`await\` is the *only* place a switch happens, which is why one blocking call such as \`time.sleep(5)\` or \`requests.get(...)\` freezes **every** task.
+
+\`\`\`python
+import asyncio, time
+
+async def call(i):
+    await asyncio.sleep(0.1)          # stands in for a 100 ms HTTP call
+    return i
+
+async def main():
+    t = time.perf_counter()
+    for i in range(10):
+        await call(i)                                          # one after another
+    print("sequential:", round(time.perf_counter() - t, 2))    # about 1.0 s
+    t = time.perf_counter()
+    await asyncio.gather(*(call(i) for i in range(10)))        # all waiting at once
+    print("gather:    ", round(time.perf_counter() - t, 2))    # about 0.1 s
+
+asyncio.run(main())            # the entry point: module level, once
+\`\`\`
+
+Ten waits of 100 ms cost 1 s in a row and 0.1 s together. The same file runs unchanged on your laptop and in this browser, as long as \`asyncio.run(...)\` is called at module level (called *inside* a function it fails in the browser, whose event loop is already running).
+
+The real-client version has the same shape. It is read-only because it needs the network (\`uv add httpx\`):
+
 \`\`\`python
 # asyncio: one thread, many waits. The semaphore caps in-flight requests.
 import asyncio, httpx
@@ -462,8 +802,242 @@ async def main():
 asyncio.run(main())
 \`\`\`
 
-Three production rules: (1) **always bound concurrency** (\`max_workers\`, a semaphore); (2) **always set timeouts** — a call without one can hang a worker forever; (3) **make the work idempotent**, because with parallel retries the same record may be written twice. Since Python 3.11, \`asyncio.TaskGroup\` is the structured alternative to \`gather\`: if one task fails, its siblings are cancelled and the errors are raised together as an \`ExceptionGroup\`.
+### Where the semaphore goes when you retry
 
+Capping concurrency is one \`async with sem:\`. The subtle part is **how much code sits inside it**. If the whole retry loop (attempt, sleep, attempt, sleep) is inside the \`with\`, a task that is merely *sleeping* between attempts keeps its slot. During a partner outage every slot ends up asleep in a back-off, nothing is in flight, and the job crawls although the API is idle. Acquire the semaphore **per attempt** and sleep outside it:
+
+\`\`\`python
+async def fetch_one(api, sem, order_id, attempts=3, backoff=0.5):
+    for attempt in range(attempts):
+        try:
+            async with sem:                          # held only while a request is in flight
+                return await api.get(order_id)
+        except TransientApiError:
+            if attempt == attempts - 1:
+                raise                                # out of attempts: let the caller decide
+        await asyncio.sleep(backoff * 2 ** attempt)  # back off WITHOUT holding a slot
+\`\`\`
+
+Only *transient* errors (503, 429, timeouts) are retried. A 404 raised by \`api.get\` propagates at once, because asking again cannot change the answer.
+
+### gather, TaskGroup and timeouts
+
+\`asyncio.gather(*coros)\` waits for all of them, but without \`return_exceptions=True\` the *first* exception is raised to you while the other tasks **keep running** in the background. With \`return_exceptions=True\` failures come back as ordinary values in the result list, which is what an ingestion job usually wants: record the failure, carry on. \`asyncio.TaskGroup\` (Python 3.11+) is the structured alternative: when one task fails, its siblings are cancelled and the errors arrive together as an \`ExceptionGroup\`. That fits "all or nothing", not "load what you can". Either way, bound the time: \`async with asyncio.timeout(30):\` (3.11+) cancels the block with \`TimeoutError\` when it overruns.
+
+Three production rules: (1) **always bound concurrency** (\`max_workers\`, a semaphore); (2) **always set timeouts**, because a call without one can hang a worker forever; (3) **make the work idempotent**, because with parallel retries the same record may be written twice.
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p2-conc-x-sem-retry',
+          prompt: 'Each task retries a transient error with `await asyncio.sleep(backoff)`. Where should `async with sem:` go for the best throughput during an API outage?',
+          options: [
+            'Around the whole retry loop, so a task keeps its slot until it is done',
+            'Around each single request attempt, with the back-off sleep outside it',
+            'Around the sleep only',
+            'Nowhere: retries do not need a semaphore',
+          ],
+          answer: 1,
+          explanation: 'A sleeping task is not using the API, so it should not occupy a slot. If the sleep is inside the `with`, every slot ends up asleep during an outage and nothing is in flight. Without any semaphore the retries would be unbounded.',
+          tags: ['python-asyncio', 'python-concurrency', 'python-retries'],
+        },
+        {
+          kind: 'truefalse',
+          id: 'p2-conc-x-gather',
+          prompt: '`await asyncio.gather(a(), b())` (default arguments): when `a()` raises, `b()` is cancelled automatically.',
+          answer: false,
+          explanation: 'The first exception propagates to the awaiting code, but the other tasks keep running. Use `return_exceptions=True` to collect failures as values, or `asyncio.TaskGroup` when siblings should be cancelled.',
+          tags: ['python-asyncio', 'python-concurrency'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p2-conc-x-block',
+          prompt: 'Inside an `async def` fetcher you call `time.sleep(1)` to wait before a retry. With 50 tasks running, what is the effect?',
+          options: [
+            'Only that task waits for 1 s',
+            'The whole event loop is blocked for 1 s, so no task makes progress',
+            'Python raises RuntimeWarning and skips the sleep',
+            'Nothing: time.sleep is async-aware',
+          ],
+          answer: 1,
+          explanation: '`time.sleep` blocks the single thread that runs the event loop. Use `await asyncio.sleep(...)`, which yields control to the other tasks while waiting.',
+          tags: ['python-asyncio'],
+        },
+      ],
+    },
+    {
+      type: 'exercise',
+      exercise: {
+        kind: 'python',
+        id: 'p2-conc-ex-async-fetch',
+        title: 'Fetch orders concurrently with a semaphore and retries',
+        difficulty: 'advanced',
+        tags: ['python-asyncio', 'python-concurrency', 'python-retries', 'rate-limiting'],
+        files: { 'sim_api.py': SIM_API_PY, ...ORDER_FILES },
+        prompt: md`
+The module \`sim_api.py\` (provided, read it in the file list) simulates a partner API on top of the JSON files in \`orders/\`. Its \`await api.get(order_id)\` really waits (\`latency\` seconds) and then returns the order dict, or raises \`TransientApiError\` (a 503 worth retrying) or \`NotFoundError\` (a 404 that is not). Order 1011 does not exist.
+
+Implement two coroutines:
+
+1. \`fetch_one(api, sem, order_id, attempts=3, backoff=0.01)\` returns the order. Retry **only** \`TransientApiError\`: at most \`attempts\` calls in total, awaiting \`asyncio.sleep(backoff * 2 ** n)\` after the n-th failed attempt (n = 0, 1, ...), and re-raise the last error when attempts run out. \`NotFoundError\` must propagate immediately. Hold the semaphore **only while a request is in flight**, not while sleeping.
+2. \`fetch_all(api, ids, limit=4, attempts=3, backoff=0.01)\` runs all ids concurrently with at most \`limit\` requests in flight (create the \`asyncio.Semaphore\` inside) and returns \`(records, failures)\`: \`records\` maps id to order, \`failures\` maps id to the **class name** of the error (\`"TransientApiError"\` or \`"NotFoundError"\`). One failing id must not stop the others.
+
+The starter works but is sequential. Call \`asyncio.run(...)\` at module level only (not inside a function), as in the starter.
+`,
+        starter: md`
+import asyncio
+import time
+
+from sim_api import NotFoundError, SimApi, TransientApiError
+
+
+async def fetch_one(api, sem, order_id, attempts=3, backoff=0.01):
+    return await api.get(order_id)  # TODO: semaphore per attempt + retry transient errors
+
+
+async def fetch_all(api, ids, limit=4, attempts=3, backoff=0.01):
+    records, failures = {}, {}
+    for order_id in ids:  # TODO: correct, but sequential and not limited by limit
+        try:
+            records[order_id] = await fetch_one(api, None, order_id, attempts, backoff)
+        except (TransientApiError, NotFoundError) as exc:
+            failures[order_id] = type(exc).__name__
+    return records, failures
+
+
+async def main():
+    api = SimApi(latency=0.1, flaky={1003: 1}, missing={1011})
+    started = time.perf_counter()
+    records, failures = await fetch_all(api, list(range(1001, 1013)))
+    print(len(records), "ok,", failures, f"in {time.perf_counter() - started:.2f}s, max in flight: {api.max_in_flight}")
+
+
+asyncio.run(main())
+`,
+        hints: [
+          'In `fetch_one`: \`for attempt in range(attempts):\` then \`try: async with sem: return await api.get(order_id)\` and \`except TransientApiError:\`. On the last attempt re-raise; otherwise fall out of the \`except\` and \`await asyncio.sleep(backoff * 2 ** attempt)\` **after** the \`async with\` block has ended.',
+          'In `fetch_all`: create \`sem = asyncio.Semaphore(limit)\`, then write a small inner coroutine that calls \`fetch_one\` and returns \`(order_id, record, error_name)\`, catching \`TransientApiError\` and \`NotFoundError\` so one failure cannot cancel the rest.',
+          'Run them together with \`results = await asyncio.gather(*(one(i) for i in ids))\`, then build the two dicts from \`results\`.',
+          'If \`api.max_in_flight\` stays at 1 you are still awaiting one call at a time; if it reaches 12 the semaphore is missing or unused. The expected demo output is 11 ok with the failure \`{1011: "NotFoundError"}\` in well under a second.',
+        ],
+        solution: md`
+import asyncio
+import time
+
+from sim_api import NotFoundError, SimApi, TransientApiError
+
+
+async def fetch_one(api, sem, order_id, attempts=3, backoff=0.01):
+    for attempt in range(attempts):
+        try:
+            async with sem:  # a slot is held only while a request is in flight
+                return await api.get(order_id)
+        except TransientApiError:
+            if attempt == attempts - 1:
+                raise
+        await asyncio.sleep(backoff * 2 ** attempt)  # back off without holding a slot
+
+
+async def fetch_all(api, ids, limit=4, attempts=3, backoff=0.01):
+    sem = asyncio.Semaphore(limit)
+
+    async def one(order_id):
+        try:
+            return order_id, await fetch_one(api, sem, order_id, attempts, backoff), None
+        except (TransientApiError, NotFoundError) as exc:
+            return order_id, None, type(exc).__name__
+
+    results = await asyncio.gather(*(one(order_id) for order_id in ids))
+    records = {oid: rec for oid, rec, err in results if err is None}
+    failures = {oid: err for oid, rec, err in results if err is not None}
+    return records, failures
+
+
+async def main():
+    api = SimApi(latency=0.1, flaky={1003: 1}, missing={1011})
+    started = time.perf_counter()
+    records, failures = await fetch_all(api, list(range(1001, 1013)))
+    print(len(records), "ok,", failures, f"in {time.perf_counter() - started:.2f}s, max in flight: {api.max_in_flight}")
+
+
+asyncio.run(main())
+`,
+        solutionExplanation: md`
+**Why it is fast:** \`gather\` starts one coroutine per id, and each \`await api.get(...)\` hands control back to the loop while it waits, so up to \`limit\` simulated requests overlap. Twelve calls of 0.1 s take about 0.3 s with four slots (three waves) instead of 1.2 s in a row, which is exactly what the timing test measures. The semaphore is the *bound*: without it all twelve would be in flight at once (\`max_in_flight == 12\`), which is how real jobs get 429 responses.
+
+**Why the semaphore sits inside the attempt loop:** the back-off \`sleep\` is outside the \`async with\`, so a task waiting to retry does not keep a slot. The slot-release test checks the order requests start in: with one slot, the retry of order 1001 must start *after* the other orders have used the slot during its back-off.
+
+**Error handling:** only \`TransientApiError\` is retried and the last error is re-raised, so the caller sees why the id finally failed; \`NotFoundError\` is not caught in \`fetch_one\` and therefore costs a single call. \`fetch_all\` turns each outcome into a value (\`records\` / \`failures\`), so one bad id never cancels its siblings, the same effect as \`gather(..., return_exceptions=True)\` but with the failure class name kept for the report.
+`,
+        tests: [
+          { name: 'all orders are fetched and the limit is respected', code: md`
+import asyncio
+from sim_api import SimApi
+api = SimApi(latency=0.05)
+ids = list(range(1001, 1011)) + [1012]
+records, failures = asyncio.run(fetch_all(api, ids, limit=4))
+assert failures == {}, failures
+assert sorted(records) == sorted(ids), sorted(records)
+import json
+with open("orders/1003.json") as f:
+    assert records[1003] == json.load(f), records[1003]
+assert api.max_in_flight == 4, f"expected exactly 4 requests in flight at the peak (the limit), saw {api.max_in_flight}"
+` },
+          { name: 'real concurrency: 12 calls of 0.1 s finish far faster than one after another', code: md`
+import asyncio, time
+from sim_api import SimApi
+api = SimApi(latency=0.1)
+ids = list(range(1001, 1011)) + [1012, 1001]
+t0 = time.perf_counter()
+records, failures = asyncio.run(fetch_all(api, ids, limit=4))
+elapsed = time.perf_counter() - t0
+assert len(api.log) == 12 and not failures
+assert elapsed < 0.8, f"took {elapsed:.2f}s; 12 sequential calls take 1.2 s, with 4 slots about 0.3 s"
+` },
+          { name: 'a transient error is retried until it works', code: md`
+import asyncio
+from sim_api import SimApi
+api = SimApi(latency=0.01, flaky={1003: 2, 1005: 1})
+records, failures = asyncio.run(fetch_all(api, [1001, 1003, 1005], limit=2, attempts=3))
+assert failures == {} and sorted(records) == [1001, 1003, 1005], (records, failures)
+assert api.calls == {1001: 1, 1003: 3, 1005: 2}, api.calls
+` },
+          { name: 'gives up after the given number of attempts, others unaffected', code: md`
+import asyncio
+from sim_api import SimApi
+api = SimApi(latency=0.01, flaky={1004: 99})
+ids = [1001, 1002, 1003, 1004, 1005]
+records, failures = asyncio.run(fetch_all(api, ids, limit=3, attempts=3))
+assert failures == {1004: "TransientApiError"}, failures
+assert api.calls[1004] == 3, f"expected exactly 3 attempts, got {api.calls[1004]}"
+assert sorted(records) == [1001, 1002, 1003, 1005], sorted(records)
+` },
+          { name: 'a 404 is reported and never retried', code: md`
+import asyncio
+from sim_api import SimApi
+api = SimApi(latency=0.01, missing={1011})
+records, failures = asyncio.run(fetch_all(api, [1001, 1011, 1012], limit=2, attempts=4))
+assert failures == {1011: "NotFoundError"}, failures
+assert api.calls[1011] == 1, f"a 404 must not be retried, saw {api.calls[1011]} calls"
+assert sorted(records) == [1001, 1012]
+` },
+          { name: 'the semaphore slot is released while backing off', code: md`
+import asyncio
+from sim_api import SimApi
+api = SimApi(latency=0.05, flaky={1001: 1})
+records, failures = asyncio.run(fetch_all(api, [1001, 1002, 1003], limit=1, attempts=2, backoff=0.3))
+assert not failures and sorted(records) == [1001, 1002, 1003]
+assert api.log == [1001, 1002, 1003, 1001], f"requests started in this order: {api.log}; with the slot released during the back-off the others go first"
+` },
+        ],
+      },
+    },
+    {
+      type: 'text',
+      md: md`
 ## Rate limiting: staying under the quota
 
 A worker pool limits *how many requests are running*; an API quota limits *how many you may start per second* (for example "10 requests/second, bursts up to 20"). They are different limits. The standard tool is the **token bucket**:
@@ -587,15 +1161,20 @@ The bucket never uses a timer or thread: it **lazily refills** from elapsed time
     'Calling time.sleep inside async code, which blocks the whole event loop; use await asyncio.sleep.',
     'No timeouts on network calls, so one stuck request hangs the pool forever.',
     'Sharing mutable state between threads without a lock.',
+    'Holding the semaphore across the whole retry loop, so sleeping tasks occupy slots and an outage stalls the job.',
+    'Using gather without return_exceptions and assuming the other tasks were cancelled when one failed.',
   ],
   troubleshooting: [
     { problem: 'RuntimeError: asyncio.run() cannot be called from a running event loop', fix: 'You are already inside a loop (a notebook, or an async framework). await the coroutine instead of calling asyncio.run().' },
     { problem: 'ProcessPoolExecutor fails with "Can\'t pickle local object"', fix: 'Worker functions and their arguments must be importable top-level objects; move the function to module level.' },
+    { problem: 'asyncio.run() cannot be called from a running event loop in the browser exercise', fix: 'asyncio.run(main()) is rewritten to an await only at module level (also inside if/try/with/for). Inside a function, make the caller async and await the coroutine instead.' },
+    { problem: 'Everything is correct but the async job is as slow as the sequential one', fix: 'Something blocks the event loop (time.sleep, requests.get, a CPU-heavy loop) or you await each call in a for loop instead of gathering them. Print api.max_in_flight or time the batch to see the real overlap.' },
     { problem: 'The pool is running but the API still answers 429', fix: 'Limiting workers is not limiting request rate. Add a token bucket and honour Retry-After.' },
   ],
   references: [
     { title: 'concurrent.futures — Launching parallel tasks', url: 'https://docs.python.org/3/library/concurrent.futures.html', publisher: PY },
     { title: 'asyncio — Asynchronous I/O', url: 'https://docs.python.org/3/library/asyncio.html', publisher: PY },
+    { title: 'asyncio synchronization primitives (Semaphore)', url: 'https://docs.python.org/3/library/asyncio-sync.html', publisher: PY },
     { title: 'Coroutines and Tasks (TaskGroup, gather)', url: 'https://docs.python.org/3/library/asyncio-task.html', publisher: PY },
     { title: 'Python support for free-threading', url: 'https://docs.python.org/3/howto/free-threading-python.html', publisher: PY },
     { title: 'HTTPX async client', url: 'https://www.python-httpx.org/async/', publisher: 'Encode' },

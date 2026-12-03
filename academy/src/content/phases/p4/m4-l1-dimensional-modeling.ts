@@ -42,7 +42,7 @@ const lesson: Lesson = {
     'How to shape clean source data into fact and dimension tables that analysts can query intuitively and fast, with the grain declared first.',
   minutes: 80,
   objectives: [
-    'Explain why analytical data is modeled differently from application (OLTP) data',
+    'Explain why analytical data is modeled differently from application (OLTP) data, including the 3NF and BCNF vocabulary',
     'Distinguish facts (measurements) from dimensions (context) and name the three kinds of measures',
     'Declare the grain of a fact table before choosing anything else',
     'Compare a star schema with a snowflake schema and know when each is acceptable',
@@ -72,6 +72,22 @@ The calculation is done **once**, in the model, so everyone gets the same number
     {
       type: 'text',
       md: md`
+## Normal forms in one page: why the application schema looks the way it does
+
+The application schema is normalised on purpose, and it helps to know the vocabulary, because interviewers and source-system designers use it.
+
+- **3NF (third normal form):** every non-key attribute depends on *the key, the whole key and nothing but the key*. In \`orders\`, a column \`customer_city\` would depend on \`customer_id\`, not on \`order_id\`, so it belongs in \`customers\`. The payoff is that each fact is stored once, so you can update a customer's city in one place and no row disagrees with another (no *update anomaly*).
+- **BCNF (Boyce-Codd normal form)** is a slightly stricter 3NF: *every determinant must be a candidate key*. A classic case where 3NF holds but BCNF does not: \`enrolment(student, course, instructor)\` where each instructor teaches exactly one course. \`instructor → course\` is a dependency whose left side is not a key, so the course name is repeated for every student of that instructor. Splitting into \`teaches(instructor, course)\` and \`takes(student, instructor)\` removes the repetition.
+
+Normalisation optimises for **safe writes by many concurrent transactions**. Analytics has the opposite profile: data is loaded in bulk by a pipeline, it is almost never updated in place, and queries read millions of rows and join many tables. So a **star schema denormalises deliberately**: \`dim_customer\` repeats \`city\` and \`country\` on every customer row, and \`dim_product\` repeats \`category\`. You accept redundancy because the pipeline rebuilds or versions the dimension (next lessons) instead of relying on transactions to keep copies consistent.
+
+| | 3NF / BCNF (application) | Star schema (analytics) |
+|---|---|---|
+| **Optimised for** | Many small, safe writes | Few big loads, many scans and aggregations |
+| **Redundancy** | Minimised | Accepted in dimensions |
+| **Typical query** | One customer's orders (2–3 joins) | Revenue by category and month (fact joined to 2–4 dimensions) |
+| **Who keeps it consistent** | Constraints and transactions | The pipeline and its tests |
+
 ## Facts and dimensions
 
 A **fact** is a measurement of a business event: "a customer bought 2 units of product 17 on 3 March for 31.50". Facts are *numbers you aggregate* — they sit in the **fact table**, which is usually the biggest table (millions or billions of rows) and grows by appending.
@@ -168,6 +184,36 @@ A **snowflake schema** normalizes the dimensions further: \`dim_product\` points
     {
       type: 'quiz',
       questions: [
+        {
+          kind: 'mcq',
+          id: 'p4-q-nf-3nf-star',
+          prompt: 'Why does a star schema repeat `category` on every product row instead of keeping it in a separate normalised table?',
+          options: [
+            'Because it is impossible to create a foreign key in an analytical database',
+            'Because analytics loads data in bulk and rarely updates it in place, so the redundancy is cheap, and fewer joins make queries simpler and faster',
+            'Because 3NF forbids foreign keys',
+            'To make the table smaller',
+          ],
+          answer: 1,
+          explanation:
+            'The reasons for normalising (safe concurrent updates) matter less in a pipeline-loaded, read-heavy store. The star trades storage redundancy, which compresses well, for fewer joins and a model analysts can read.',
+          tags: ['dimensional-modeling', 'normalization'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p4-q-nf-bcnf',
+          prompt: 'In `enrolment(student, course, instructor)`, each instructor teaches exactly one course (`instructor → course`). Which statement is true?',
+          options: [
+            'The table is in BCNF because it has a primary key',
+            'It can satisfy 3NF but violates BCNF, because `instructor` is a determinant that is not a candidate key; split it into `teaches(instructor, course)` and `takes(student, instructor)`',
+            'It violates 1NF',
+            'It needs a star schema',
+          ],
+          answer: 1,
+          explanation:
+            'BCNF requires every determinant to be a candidate key. `instructor` determines `course` but is not a key of `enrolment`, so the course is repeated per student. Decomposing removes that redundancy.',
+          tags: ['normalization', 'bcnf'],
+        },
         {
           kind: 'mcq',
           id: 'p4-q-grain-first',
@@ -365,6 +411,7 @@ A final honesty note: many modern teams also ship **one big table** (OBT) — a 
   references: [
     { title: 'PostgreSQL: Views', url: 'https://www.postgresql.org/docs/current/sql-createview.html', publisher: 'PostgreSQL Global Development Group' },
     { title: 'PostgreSQL: Joins between tables', url: 'https://www.postgresql.org/docs/current/tutorial-join.html', publisher: 'PostgreSQL Global Development Group' },
+    { title: 'Kimball Group: Dimensional Modeling Techniques', url: 'https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/', publisher: 'Kimball Group' },
     { title: 'dbt: How we structure our dbt projects (marts)', url: 'https://docs.getdbt.com/best-practices/how-we-structure/1-guide-overview', publisher: 'dbt Labs' },
     { title: 'BigQuery: Schema design for analytics', url: 'https://cloud.google.com/bigquery/docs/best-practices-performance-compute', publisher: 'Google Cloud' },
   ],

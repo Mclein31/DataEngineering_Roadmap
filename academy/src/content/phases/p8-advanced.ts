@@ -13,7 +13,7 @@ const phase: Phase = {
 
 Across four deep modules — anchored by the running case study of **Northstar Commerce** — you will master:
 1. **Real-Time Processing at Scale:** Apache Kafka 4.x (KRaft, partition skew control, KIP-848 rebalancing, transactions/EOS, Tiered Storage), Kafka Connect + Debezium CDC, Schema Registry compatibility modes, stream-table duality, and Apache Spark 4 (AQE internals, skew salting, unified executor memory, RocksDB state stores, and \`transformWithState\`).
-2. **Lakehouse Architecture & Open Table Formats:** Why raw object-storage lakes break ACID, Apache Iceberg’s 5-layer metadata tree (v2 & v3 Binary Deletion Vectors and Row Lineage, hidden partitioning, partition evolution, compaction), Delta Lake (\`_delta_log\`, Liquid Clustering, UniForm), Apache Hudi, and REST Catalogs (Apache Polaris, Unity Catalog, AWS Glue, Nessie) with zero-cost local DuckDB/PyIceberg/MinIO practice.
+2. **Lakehouse Architecture & Open Table Formats:** Why raw object-storage lakes break ACID, Apache Iceberg’s 5-layer metadata tree (v2 & v3 Binary Deletion Vectors and Row Lineage, hidden partitioning, partition evolution, compaction), Delta Lake (\`_delta_log\`, Liquid Clustering, UniForm), Apache Hudi, and REST Catalogs (Apache Polaris, Unity Catalog, AWS Glue, Nessie) with zero-cost local DuckDB/PyIceberg/RustFS practice.
 3. **Governance, Security & Metadata Engineering:** Governance as code, active metadata catalogs, column-level OpenLineage/Marquez lineage, RBAC/ABAC, live PostgreSQL Row-Level Security (RLS) in the in-browser engine and dynamic PII masking, TLS 1.3 & KMS envelope encryption, and GDPR Article 17 lakehouse erasure (physical rewrite + snapshot expiration vs. crypto-shredding).
 4. **Production Design: Scalability, Reliability & Cost:** Capacity math, Lambda vs. Kappa vs. Lakehouse Convergence, data SLIs/SLOs/error budgets, idempotent backfills, RPO/RTO disaster recovery, multi-tenant platforms, cloud FinOps optimization, and an 8-gate Production Pipeline Design Review Checklist.`,
   objectives: [
@@ -28,7 +28,7 @@ Across four deep modules — anchored by the running case study of **Northstar C
     'p7-modern-stack',
     'Solid SQL (CTEs, window functions, DDL/DML), Python 3.12, and foundational familiarity with Spark, Kafka, and cloud object storage.',
   ],
-  estimatedHours: 36,
+  estimatedHours: 40,
   modules: [
     m1RealtimeAtScale,
     m2LakehouseArchitecture,
@@ -237,16 +237,6 @@ Across four deep modules — anchored by the running case study of **Northstar C
         tags: ['postgres-rls'],
       },
       {
-        kind: 'truefalse',
-        id: 'p8-exam-q14',
-        prompt:
-          'After creating a dynamic PII masking view `v_customers_safe` in PostgreSQL, you must also `REVOKE SELECT` on the underlying raw `customers` table from analyst roles so they cannot bypass the view.',
-        answer: true,
-        explanation:
-          'True. Without revoking direct privileges on the base table, analysts can simply run `SELECT email FROM customers` and completely bypass the masking view.',
-        tags: ['column-masking', 'rbac'],
-      },
-      {
         kind: 'mcq',
         id: 'p8-exam-q15',
         prompt:
@@ -295,16 +285,6 @@ Across four deep modules — anchored by the running case study of **Northstar C
         tags: ['slo-error-budget'],
       },
       {
-        kind: 'fill',
-        id: 'p8-exam-q18',
-        prompt:
-          'A data pipeline is mathematically ___ when executing it multiple times with the same logical input parameters produces the exact same target table state (`f(f(x)) = f(x)`).',
-        answers: [['idempotent']],
-        explanation:
-          'Idempotency ensures automatic retries, Kafka replays, and historical backfills never introduce duplicate rows or corrupted metrics.',
-        tags: ['idempotency'],
-      },
-      {
         kind: 'mcq',
         id: 'p8-exam-q19',
         prompt:
@@ -335,6 +315,112 @@ Across four deep modules — anchored by the running case study of **Northstar C
         explanation:
           'This combination directly attacks every major FinOps lever: eliminating NAT Gateway fees ($0.045/GB), slashing pay-per-TB scan volume, cutting dead snapshot storage, and harvesting 60–80% Spot compute discounts safely.',
         tags: ['finops', 'compute-rightsizing', 'cloud-networking'],
+      },
+      {
+        kind: 'mcq',
+        id: 'p8-exam-q21',
+        prompt:
+          'Parcelo, a logistics partner on another cloud, needs live order status. Which design best limits both cost and privacy risk?',
+        options: [
+          'Nightly full export of the `orders` table to a partner bucket',
+          'A zero-copy share of a purpose-built view with only the needed columns and rows, an owner, a review date and short-lived credentials',
+          'Give the partner read access to the production bucket and the raw `customers` table',
+          'E-mail a CSV every morning',
+        ],
+        answer: 1,
+        explanation:
+          'Sharing a governed view removes the duplicate copy and the staleness, keeps PII out of an external contract, and gives you an access log and a revocation path. Full exports pay egress and lose your RLS and masking; raw-table access is the classic over-sharing incident.',
+        tags: ['data-sharing', 'governance'],
+      },
+      {
+        kind: 'mcq',
+        id: 'p8-exam-q22',
+        prompt:
+          'In which situation is a physical copy (not a live share) the correct way to hand data to another party?',
+        options: [
+          'A partner wants always-current inventory',
+          'A regulator needs the report exactly as filed on 31 March, or the consumer cannot reach your cloud at all',
+          'Two analytics teams in the same company want the same table',
+          'Anyone who asks for read access',
+        ],
+        answer: 1,
+        explanation:
+          'A frozen snapshot for audit, or an air-gapped consumer, is the legitimate case for a copy. Live, governed views are better when the consumer needs current data and you want your policies to keep applying.',
+        tags: ['data-sharing'],
+      },
+      {
+        kind: 'mcq',
+        id: 'p8-exam-q23',
+        prompt:
+          'A fraud model scores 0.96 AUC in training and 0.7 in production. The training set joined each label to the latest feature row per customer. What is the correct repair?',
+        options: [
+          'Add more layers to the model',
+          'Rebuild the dataset with a point-in-time (as-of) join: for each label, the latest feature value at or before the label time (minus the availability delay), and split train/validation by time',
+          'Increase the Parquet row-group size',
+          'Retrain nightly with the same join',
+        ],
+        answer: 1,
+        explanation:
+          'The latest feature row contains behaviour from after the label time, which is leakage. A point-in-time join, an availability delay and a time-based split reproduce what production will really know.',
+        tags: ['ml-data', 'data-leakage'],
+      },
+      {
+        kind: 'mcq',
+        id: 'p8-exam-q24',
+        prompt:
+          'Your RAG ingestion job re-embeds the full corpus every night, costs rise every month, and a customer\'s erasure request is not reflected in answers. Which change fixes both problems?',
+        options: [
+          'Use a larger embedding model',
+          'Hash each chunk, embed only new or changed chunks, and delete index entries whose chunk or source document no longer exists',
+          'Lower the number of retrieved passages',
+          'Increase the chunk overlap to 50%',
+        ],
+        answer: 1,
+        explanation:
+          'A content-hash diff cuts embedding cost to the changed fraction and produces an explicit delete list, which is also the erasure mechanism. Model size, retrieval depth and overlap change neither.',
+        tags: ['rag', 'data-lifecycle'],
+      },
+      {
+        kind: 'mcq',
+        id: 'p8-exam-q25',
+        prompt:
+          'A two-person team must deliver orders from PostgreSQL to the lakehouse within 5 minutes. Which design decision is best supported by the requirements?',
+        options: [
+          'Flink with exactly-once sinks, because it has the lowest latency',
+          'Debezium CDC to Kafka, then Spark Structured Streaming with a 1-minute trigger into Iceberg and an idempotent MERGE; record an ADR with a revisit trigger for sub-10-second needs',
+          'Poll the `updated_at` column every minute from a cron job',
+          'A new database per analyst',
+        ],
+        answer: 1,
+        explanation:
+          'A 5-minute freshness target is met by micro-batch with a wide margin and uses the skills the team already has. Polling misses hard deletes; Flink adds an on-call burden the requirement does not justify. The ADR records the condition that would change the choice.',
+        tags: ['system-design', 'adr', 'cdc'],
+      },
+      {
+        kind: 'truefalse',
+        id: 'p8-exam-q26',
+        prompt:
+          'An Architecture Decision Record that lists only the benefits of the chosen option is complete, because the downsides are obvious to everyone.',
+        answer: false,
+        explanation:
+          'False. Consequences must include what becomes harder, and the options considered with the reason each was rejected. Without them a future engineer cannot tell which assumption to re-test.',
+        tags: ['adr', 'system-design'],
+      },
+      {
+        kind: 'mcq',
+        id: 'p8-exam-q27',
+        prompt:
+          'Which workload most clearly justifies Apache Flink over Spark Structured Streaming (Spark 4.3) today?',
+        options: [
+          'A 3-minute-fresh revenue table written to Iceberg once per minute',
+          'A sub-200 ms rule that joins two live streams and uses per-key timers, with large long-lived state and savepoint-based upgrades',
+          'A nightly batch backfill',
+          'A job that must run only when new files appear, then stop',
+        ],
+        answer: 1,
+        explanation:
+          'Stream-stream joins are not supported in Spark Real-time Mode, and Flink\'s savepoints and state backends suit large long-lived state. The Iceberg revenue table and the run-then-stop job are exactly what Spark micro-batch (including availableNow) does well.',
+        tags: ['flink-vs-spark'],
       },
     ],
     exercises: [

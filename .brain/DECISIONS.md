@@ -85,7 +85,7 @@ Run learner Python with Pyodide 0.27.2 in a dedicated module Web Worker: fresh g
 Infinite loops cannot be interrupted in WASM except by killing the worker, and the main thread must stay responsive. Blocking the network stops an exercise from calling out by accident (a guard rail on the learner's own machine, not a security boundary). API-extraction exercises therefore use provided JSON files that simulate responses.
 
 ### Consequences
-Packages that are not in the Pyodide distribution (`polars`, `duckdb`, `pyarrow`, `pyspark`) cannot run in the browser, and the P2/P7 audit found Pydantic v2 and `asyncio` examples cannot run in the sandbox either; those are `local`-tier lessons or read-only examples. Pyodide (about 10 MB, +20 MB with pandas) is fetched from jsDelivr on the first Python exercise, so offline use requires one online visit first.
+Packages that are not in the Pyodide distribution (`polars`, `duckdb`, `pyarrow`, `pyspark`) cannot run in the browser, and the P2/P7 audit found Pydantic v2 and `asyncio` examples cannot run in the sandbox either; those are `local`-tier lessons or read-only examples. Pyodide (about 10 MB, +20 MB with pandas) is fetched from jsDelivr on the first Python exercise, so offline use needs the opt-in priming step first (see "Offline is opt-in priming" below).
 
 ## 2026-12-02 — A simulated shell instead of a real one
 
@@ -118,7 +118,7 @@ Write the curriculum as TypeScript objects typed by `src/content/types.ts` (the 
 The compiler catches missing fields; ids, dataset keys and cross-references can be tested; teaching, quizzes and graded exercises interleave as ordered blocks; and many authors could work in parallel against one fixed contract.
 
 ### Consequences
-All content ships in one lazy `content` chunk of about 1.49 MB gzip (4.6 MB raw). The contract is fixed; changing it needs a coordinated edit of the content, the renderers and the validators.
+All content ships in one lazy `content` chunk (5.0 MB raw, 1.63 MB gzip on 2026-12-03, with 153 lessons; kept as one chunk, see "Content chunk stays one lazy chunk" below). The contract is fixed; changing it needs a coordinated edit of the content, the renderers and the validators.
 
 ## 2026-12-02 — Credentials are verified, dated and re-verified every six months
 
@@ -140,4 +140,61 @@ No exercise or project autograde ships unless `scripts/validate-content.ts` show
 Structural checks cannot tell whether a hidden test is wrong, too weak (starter already passes) or too strict (the reference solution fails). A learner who gets a correct answer marked wrong loses trust in the whole app.
 
 ### Consequences
-Result on 2026-12-03: 333 of 333 pass (162 SQL, 144 Python, 27 CLI; 315 curriculum exercises plus 18 project autogrades). Python is run on the host `python3`, not Pyodide, so pandas 2.2 behaviour is not proven (see [[TODO]]). A validation run takes about 2 minutes, so it is a pre-release check, not part of `npm test`.
+Result on 2026-12-03: 333 of 333 pass (162 SQL, 144 Python, 27 CLI; 315 curriculum exercises plus 18 project autogrades). A validation run takes about 2 minutes, so it is a pre-release check, not part of `npm test`.
+
+Update 2026-12-03 (follow-up round): the counts grew to 353 graded items (335 curriculum exercises plus 18 project autogrades; 175 SQL, 151 Python, 27 CLI). `npm run validate:content` gives 350 ok, 0 failed, 3 skipped (host CPython lacks pydantic, polars and duckdb), and the Python half is now also proven on the real runtime (see "Python correctness is proven on two runtimes" below).
+
+## 2026-12-03 — RustFS 1.0.7 as the single local S3 store
+
+### Decision
+Every lesson, project and doc in the academy uses one local S3-compatible store: `rustfs/rustfs:1.0.7` (amd64 and arm64, Apache-2.0). MinIO appears only as a dated status note in P6 and P4. The record of the check is `academy/research/STORAGE_STATUS.md`.
+
+### Reason
+The first round replaced MinIO with RustFS / Garage on the strength of the EOL community image, and left the "maintenance mode" claim to be re-verified. The 2026-12-03 re-check found the `minio/minio` GitHub repo archived and no Docker Hub images (source only), so MinIO is not a safe default for a learner. Alternatives considered: Garage (no bucket versioning), SeaweedFS (more moving parts for a single-node lab), MinIO (archived). One store means one set of commands to learn and to validate.
+
+### Consequences
+The vault and the `21 - Resources` notes still name MinIO; whether to update them is the owner's decision (see [[TODO]]). RustFS 1.0 is young (the 1.0 line was weeks old), so re-read `STORAGE_STATUS.md` before bumping the tag. The Iceberg REST catalog image used in a project (`tabulario/iceberg-rest:1.6.0`) is unmaintained but works with RustFS (tested).
+
+## 2026-12-03 — Content chunk stays one lazy chunk
+
+### Decision
+Keep all curriculum content in the single lazy `content` chunk instead of per-phase dynamic imports.
+
+### Reason
+Measured, not guessed: with a 4x CPU throttle the chunk costs about 106 ms of main-thread compile and evaluate and about 12 MB of heap, under the bar set beforehand (300 ms, 20 MB). The entry chunk is 104 KB gzip (budget 250 KB); content is 5.0 MB raw, 1.63 MB gzip. Splitting was not worth its extra loading states at these numbers.
+
+### Consequences
+Revisit if the chunk exceeds about 10 MB raw, the throttled import exceeds about 250 ms, or the content heap exceeds about 40 MB. The method and numbers are in `academy/docs/ARCHITECTURE.md` ("Performance"), so a later measurement is comparable.
+
+## 2026-12-03 — Python correctness is proven on two runtimes
+
+### Decision
+`npm run validate:content` (host CPython) is the quick check; `npm run validate:pyodide` (`scripts/validate-pyodide.ts`, Node with `pyodide@0.27.2`) is the authority, because Pyodide is what learners run. A Python exercise ships only if it passes on Pyodide.
+
+### Reason
+The first round validated Python on the host (3.14.6) while the app runs CPython 3.12 with pandas 2.2 and numpy 2.0, so a pandas behaviour difference could mark a correct answer wrong. The Pyodide pass closes that gap in about 12 s (151 of 151 on 2026-12-03), cheap enough to run every time.
+
+### Consequences
+Pyodide's files are cached in `academy/.pyodide-cache` (gitignored). The three host-skipped exercises (pydantic, polars, duckdb) are covered by this pass. Python engine unit tests still do not load Pyodide; the validator and the e2e suite do.
+
+## 2026-12-03 — Browser e2e tests run against the production build
+
+### Decision
+`npm run test:e2e` (Playwright, Chromium, `academy/e2e/`) runs against the production build served by `vite preview`, not against `vite dev`.
+
+### Reason
+The service worker and offline mode exist only in production builds, and the worker layer (PGlite, Pyodide, terminate-and-restart on timeout) was the part with no automated browser test. Testing the artifact that ships is the only way to cover offline reloads.
+
+### Consequences
+11 of 11 pass in about 40–55 s. The Python tests need internet for the Pyodide download and depend on the ids `p3-select-where`, `p9-ex-py-heap-top-k` and `p1-m3-l1-ex2` (see [[TODO]]). Headless Chromium cannot show whether a real browser grants `storage.persist()`.
+
+## 2026-12-03 — Offline is opt-in priming, verified against Cache Storage
+
+### Decision
+Offline use is an explicit action, not a flag or an assumption: Profile → Settings → Offline use → "Make available offline" shows the plan and sizes, downloads about 53 MB (about 210 MB stored), and verifies the files (157) in Cache Storage before reporting success. Code: `src/pwa/offline.ts`, `OfflinePanel.tsx`.
+
+### Reason
+The first round's service worker cached the Pyodide and Mermaid CDN files only after first use, so a learner who had not opened a pandas exercise online first could not run one offline (the gap listed in the first round's TODO). A priming step with a verified result removes that surprise and lets the learner decide whether to spend the disk.
+
+### Consequences
+Offline works only in production builds. The orchestrator checked with the network off that a pandas exercise ran and graded, a Mermaid diagram rendered and SQL ran.

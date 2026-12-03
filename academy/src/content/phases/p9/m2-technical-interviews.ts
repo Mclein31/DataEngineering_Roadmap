@@ -164,35 +164,7 @@ Imagine \`stg_raw_events\` receives three webhook deliveries for \`(user_id=42, 
 
 - **Immutable append-only events (clicks, page views):** Sort \`ingested_at ASC, raw_id ASC\` to preserve the *earliest* arrival.
 - **Mutable entity snapshots / CDC state (order status updates):** Sort \`updated_at DESC, ingested_at DESC, raw_id DESC\` to preserve the *latest* state.
-- **Cross-warehouse syntax:** Standard CTE + \`ROW_NUMBER()\` works identically in **PostgreSQL, Snowflake, BigQuery, DuckDB, Redshift, and Spark SQL**. PostgreSQL also supports \`DISTINCT ON (keys) ... ORDER BY keys, ingested_at ASC, raw_id ASC\`, and Snowflake/BigQuery/DuckDB support \`QUALIFY ROW_NUMBER() OVER (...) = 1\`.
-
-### Worked Example: Seeing the \`RANGE\` vs. \`ROWS\` Tie Bug in Action
-Suppose ShopStream has two deposits on the exact same date (\`2026-09-23\`): \`$100\` (row 1) and \`$50\` (row 2). Look at the difference between the implicit default \`RANGE\` frame and an explicit \`ROWS\` frame:
-
-| \`txn_date\` | \`amount\` | \`SUM(amount) OVER (ORDER BY txn_date)\` *(default RANGE)* | \`SUM(amount) OVER (ORDER BY txn_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)\` |
-| :---: | :---: | :---: | :---: |
-| 2026-09-23 | 100 | **150** *(lumped both ties!)* | **100** |
-| 2026-09-23 | 50 | **150** | **150** |
-
-### Timed Screen Playbook (How to Pace a 30-Minute Live SQL Round)
-1. **Minutes 0–3 — Inspect Grain & Clarify Edge Cases:** Check primary keys, nullable columns, status filters (\`cancelled\`/\`returned\`), and tie-breaking expectations *before* typing.
-2. **Minutes 3–8 — Skeleton CTEs First:** Name each CTE by its output grain (\`daily_channel_revenue\`, \`ranked_products\`) so the interviewer can follow your mental model effortlessly.
-3. **Minutes 8–18 — Write & Dry-Run Mentally on 3 Edge Rows:** Trace one normal row, one tied row, and one \`NULL\`/zero-division row by hand.
-4. **Minutes 18–25 — Discuss Scale & Indexing:** Proactively mention what composite index (e.g., \`(dept_id, salary DESC)\`) or partition/cluster key makes the query fast at 100M rows!
-
-### Worked Optimization: Eliminating Window Sorts With a Composite Index
-Suppose ShopStream's \`orders\` table grows to **80 million rows**, and your deduplication or latest-order query runs every 15 minutes:
-\`\`\`sql
-CREATE INDEX CONCURRENTLY idx_orders_cust_ts
-  ON orders (customer_id, order_ts DESC, order_id DESC);
-\`\`\`
-Without that index, \`EXPLAIN (ANALYZE, BUFFERS)\` shows a massive \`Sort Method: external merge Disk: 1.8 GB\` spilling temporary files to NVMe before \`WindowAgg\` can assign \`ROW_NUMBER()\`. With the composite index aligned strictly to \`(PARTITION BY col, ORDER BY cols)\`, PostgreSQL performs an **Index Scan** feeding rows into \`WindowAgg\` **already pre-sorted** — zero disk spill, constant $O(1)$ sort RAM, and 10×–30× faster execution! Mentioning how window clauses map directly to composite B-Tree index key ordering immediately impresses senior interviewers.`,
-        },
-        {
-          type: 'callout',
-          tone: 'tip',
-          title: 'Interview Habit: Always Ask About Ties and Excluded Statuses',
-          md: `Whenever an interviewer asks for "top 3 products" or "daily revenue", immediately ask two clarifying questions: *(1) Should ties be included (\`DENSE_RANK\`) or broken strictly (\`ROW_NUMBER\` + tiebreaker)?* and *(2) Should cancelled/returned orders be excluded?* Interviewers award bonus points for catching business edge cases upfront.`,
+- **Cross-warehouse syntax:** Standard CTE + \`ROW_NUMBER()\` works identically in **PostgreSQL, Snowflake, BigQuery, DuckDB, Redshift, and Spark SQL**. PostgreSQL also supports \`DISTINCT ON (keys) ... ORDER BY keys, ingested_at ASC, raw_id ASC\`, and Snowflake/BigQuery/DuckDB support \`QUALIFY ROW_NUMBER() OVER (...) = 1\`.`,
         },
         {
           type: 'quiz',
@@ -213,6 +185,21 @@ Without that index, \`EXPLAIN (ANALYZE, BUFFERS)\` shows a massive \`Sort Method
                 '`DENSE_RANK()` assigns `[1, 2, 2, 3]`, so `<= 3` returns all 4 employees across the top 3 distinct salary tiers. `RANK()` assigns `[1, 2, 2, 4]` (dropping 170k), and `ROW_NUMBER()` arbitrarily drops one of the 180k ties or 170k.',
               tags: ['sql-window-functions', 'sql-top-n'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Worked Example: Seeing the \`RANGE\` vs. \`ROWS\` Tie Bug in Action
+Suppose ShopStream has two deposits on the exact same date (\`2026-09-23\`): \`$100\` (row 1) and \`$50\` (row 2). Look at the difference between the implicit default \`RANGE\` frame and an explicit \`ROWS\` frame:
+
+| \`txn_date\` | \`amount\` | \`SUM(amount) OVER (ORDER BY txn_date)\` *(default RANGE)* | \`SUM(amount) OVER (ORDER BY txn_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)\` |
+| :---: | :---: | :---: | :---: |
+| 2026-09-23 | 100 | **150** *(lumped both ties!)* | **100** |
+| 2026-09-23 | 50 | **150** | **150** |`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'truefalse',
               id: 'p9-m2-l1-q2',
@@ -224,6 +211,28 @@ Without that index, \`EXPLAIN (ANALYZE, BUFFERS)\` shows a massive \`Sort Method
               tags: ['sql-window-functions', 'sql-running-totals'],
             },
           ],
+        },
+        {
+          type: 'text',
+          md: `### Timed Screen Playbook (How to Pace a 30-Minute Live SQL Round)
+1. **Minutes 0–3 — Inspect Grain & Clarify Edge Cases:** Check primary keys, nullable columns, status filters (\`cancelled\`/\`returned\`), and tie-breaking expectations *before* typing.
+2. **Minutes 3–8 — Skeleton CTEs First:** Name each CTE by its output grain (\`daily_channel_revenue\`, \`ranked_products\`) so the interviewer can follow your mental model effortlessly.
+3. **Minutes 8–18 — Write & Dry-Run Mentally on 3 Edge Rows:** Trace one normal row, one tied row, and one \`NULL\`/zero-division row by hand.
+4. **Minutes 18–25 — Discuss Scale & Indexing:** Proactively mention what composite index (e.g., \`(dept_id, salary DESC)\`) or partition/cluster key makes the query fast at 100M rows!
+
+### Worked Optimization: Eliminating Window Sorts With a Composite Index
+Suppose ShopStream's \`orders\` table grows to **80 million rows**, and your deduplication or latest-order query runs every 15 minutes:
+\`\`\`sql
+CREATE INDEX CONCURRENTLY idx_orders_cust_ts
+  ON orders (customer_id, order_ts DESC, order_id DESC);
+\`\`\`
+Without that index, \`EXPLAIN (ANALYZE, BUFFERS)\` shows a massive \`Sort Method: external merge Disk: 1.8 GB\` spilling temporary files to NVMe before \`WindowAgg\` can assign \`ROW_NUMBER()\`. With the composite index aligned strictly to \`(PARTITION BY col, ORDER BY cols)\`, PostgreSQL performs an **Index Scan** feeding rows into \`WindowAgg\` **already pre-sorted** — zero disk spill, constant $O(1)$ sort RAM, and 10×–30× faster execution! Mentioning how window clauses map directly to composite B-Tree index key ordering immediately impresses senior interviewers.`,
+        },
+        {
+          type: 'callout',
+          tone: 'tip',
+          title: 'Interview Habit: Always Ask About Ties and Excluded Statuses',
+          md: `Whenever an interviewer asks for "top 3 products" or "daily revenue", immediately ask two clarifying questions: *(1) Should ties be included (\`DENSE_RANK\`) or broken strictly (\`ROW_NUMBER\` + tiebreaker)?* and *(2) Should cancelled/returned orders be excluded?* Interviewers award bonus points for catching business edge cases upfront.`,
         },
         {
           type: 'exercise',
@@ -1498,9 +1507,32 @@ Suppose \`orders\` contains \`customer_id IN (1, 2, NULL)\`. When PostgreSQL tes
   ≡   TRUE   AND   TRUE   AND   UNKNOWN
   ≡ UNKNOWN   -->  WHERE drops row 3!
 \`\`\`
-By contrast, \`WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id)\` evaluates \`3 = NULL\` as \`UNKNOWN\` inside the subquery, finds **no matching row**, so \`NOT EXISTS\` returns **\`TRUE\`** — keeping customer 3 safely!
-
-### 2. Tracing a \`WITH RECURSIVE\` Org Query Iteration-by-Iteration
+By contrast, \`WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id)\` evaluates \`3 = NULL\` as \`UNKNOWN\` inside the subquery, finds **no matching row**, so \`NOT EXISTS\` returns **\`TRUE\`** — keeping customer 3 safely!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m2-l3-q1',
+              prompt:
+                'What does `SELECT 1 WHERE 5 NOT IN (1, 2, NULL)` return in PostgreSQL?',
+              options: [
+                'Returns `1` because 5 is not equal to 1 or 2',
+                'Returns **0 rows** because `5 <> NULL` evaluates to `UNKNOWN`, making the entire AND expression `UNKNOWN`',
+                'Raises a syntax error',
+                'Returns `NULL` as a single row',
+              ],
+              answer: 1,
+              explanation:
+                'Under SQL three-valued logic, `x NOT IN (a, b, NULL)` can never be `TRUE` — it is either `FALSE` (if `x` matches `a` or `b`) or `UNKNOWN` (filtered out by `WHERE`). Use `NOT EXISTS` for safe anti-joins.',
+              tags: ['sql-anti-join', 'sql-nulls'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### 2. Tracing a \`WITH RECURSIVE\` Org Query Iteration-by-Iteration
 Given \`Ada (id=1, mgr=NULL) → Grace (id=2, mgr=1) → Alan (id=3, mgr=2)\`:
 - **Iteration 0 (Anchor):** Working table = \`[(emp=1, top_exec=1, depth=1)]\`.
 - **Iteration 1 (Recursive join):** Finds \`emp=2\` whose \`manager_id=1\` → emits \`[(emp=2, top_exec=1, depth=2)]\`.
@@ -1564,22 +1596,6 @@ Anti-joins power daily churn and orphan-record quality audits; Recursive CTEs re
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m2-l3-q1',
-              prompt:
-                'What does `SELECT 1 WHERE 5 NOT IN (1, 2, NULL)` return in PostgreSQL?',
-              options: [
-                'Returns `1` because 5 is not equal to 1 or 2',
-                'Returns **0 rows** because `5 <> NULL` evaluates to `UNKNOWN`, making the entire AND expression `UNKNOWN`',
-                'Raises a syntax error',
-                'Returns `NULL` as a single row',
-              ],
-              answer: 1,
-              explanation:
-                'Under SQL three-valued logic, `x NOT IN (a, b, NULL)` can never be `TRUE` — it is either `FALSE` (if `x` matches `a` or `b`) or `UNKNOWN` (filtered out by `WHERE`). Use `NOT EXISTS` for safe anti-joins.',
-              tags: ['sql-anti-join', 'sql-nulls'],
-            },
             {
               kind: 'truefalse',
               id: 'p9-m2-l3-q2',
@@ -2110,9 +2126,32 @@ def kway_merge_dedup(paths: list[str]):
             seen_ids.add(eid)
             yield rec
 \`\`\`
-**Senior Follow-Up (*"What if there are 1 billion unique \`event_id\`s — won't \`seen_ids\` OOM?"*):** Spot on! If duplicates only occur within a bounded time window (or share the exact same \`ts\`), replace the unbounded \`seen_ids\` set with a **last-seen key check** (\`prev_key == (rec["ts"], rec["event_id"])\`) or a **sliding-window deque/dict** evicting IDs older than the duplicate retry window — dropping deduplication state from $O(N)$ down to **$O(1)$**!
-
-### 4. CPython Memory Math & When NOT to Use Pure Python Loops
+**Senior Follow-Up (*"What if there are 1 billion unique \`event_id\`s — won't \`seen_ids\` OOM?"*):** Spot on! If duplicates only occur within a bounded time window (or share the exact same \`ts\`), replace the unbounded \`seen_ids\` set with a **last-seen key check** (\`prev_key == (rec["ts"], rec["event_id"])\`) or a **sliding-window deque/dict** evicting IDs older than the duplicate retry window — dropping deduplication state from $O(N)$ down to **$O(1)$**!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m2-l4-q2',
+              prompt:
+                'Why does `heapq.merge(*sorted_file_generators, key=...)` let you merge 50 GB of pre-sorted partition files on an 8 GB laptop?',
+              options: [
+                'It compresses JSON strings automatically',
+                'It is a lazy iterator that keeps only one current element per input partition in a size-K min-heap, using $O(K)$ memory instead of loading all files into RAM',
+                'It executes SQL inside SQLite',
+                'It spawns 50 parallel OS threads',
+              ],
+              answer: 1,
+              explanation:
+                '`heapq.merge` pulls one item at a time from each sorted iterator and compares only the K front elements in a min-heap, making peak memory proportional to the number of partitions K rather than total file size.',
+              tags: ['python-heapq', 'python-generators'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### 4. CPython Memory Math & When NOT to Use Pure Python Loops
 Every Python \`dict\` object carries ~232+ bytes of hash-table overhead before storing a single string! Holding 10 million JSON row dicts in RAM consumes **~5–8 GB** and OOM-kills an 8 GB Ryzen 3 laptop. Two immediate optimizations impress interviewers:
 1. Store compact **tuples** or \`@dataclass(slots=True)\` instead of nested dicts when building large in-memory lookup indexes (cuts RAM by 50%–70%).
 2. Clarify the engine boundary: pure Python stdlib generators/dicts/heaps shine for **messy custom log/JSON parsing, API extraction, and custom stateful streaming logic**; for standard relational joins and columnar aggregations over large local files, delegate to vectorized C++/Rust engines (**DuckDB** or **Polars lazy streaming**) which run 20–100× faster!
@@ -2144,22 +2183,6 @@ Every production Python ingestion microservice relies on these exact patterns: p
               explanation:
                 'Always build the hash table on the **smaller** relation (15 MB fits effortlessly in RAM) and stream the **larger** relation (20 GB) line-by-line in $O(1)$ memory per record.',
               tags: ['python-dicts', 'hash-join'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p9-m2-l4-q2',
-              prompt:
-                'Why does `heapq.merge(*sorted_file_generators, key=...)` let you merge 50 GB of pre-sorted partition files on an 8 GB laptop?',
-              options: [
-                'It compresses JSON strings automatically',
-                'It is a lazy iterator that keeps only one current element per input partition in a size-K min-heap, using $O(K)$ memory instead of loading all files into RAM',
-                'It executes SQL inside SQLite',
-                'It spawns 50 parallel OS threads',
-              ],
-              answer: 1,
-              explanation:
-                '`heapq.merge` pulls one item at a time from each sorted iterator and compares only the K front elements in a min-heap, making peak memory proportional to the number of partitions K rather than total file size.',
-              tags: ['python-heapq', 'python-generators'],
             },
           ],
         },
@@ -2642,11 +2665,26 @@ When reconciling an OLTP settlement export against a Gold warehouse table in Pyt
    - **\`missing_in_target\`:** \`sorted(src_map.keys() - tgt_map.keys())\` (dropped rows during ingestion!)
    - **\`extra_in_target\`:** \`sorted(tgt_map.keys() - src_map.keys())\` (ghost/un-deleted rows!)
    - **\`amount_mismatches\`:** keys in \`src_map.keys() & tgt_map.keys()\` where \`abs(src_map[k] - tgt_map[k]) > tolerance\` (e.g., \`Decimal("0.00")\` for strict ledgers or \`Decimal("0.01")\` for FX rounding).
-3. Emit a structured JSON reconciliation report and fail the Airflow/CI gate if any bucket is non-empty!
-
----
-
-## Worked Examples: Real-World Production Traps in Python ETL
+3. Emit a structured JSON reconciliation report and fail the Airflow/CI gate if any bucket is non-empty!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p9-m2-l5-q2',
+              prompt:
+                'In Python, `Decimal("19.99") - Decimal("10.00") == Decimal("9.99")` avoids IEEE 754 binary floating-point representation drift during financial reconciliation.',
+              answer: true,
+              explanation:
+                'True. Always construct `Decimal` from strings (e.g., `Decimal("19.99")`), never from floats (`Decimal(19.99)` already carries binary float error).',
+              tags: ['python-decimal', 'financial-ledger'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Worked Examples: Real-World Production Traps in Python ETL
 
 ### 1. Peak RAM Benchmark: \`list()\` vs. Generator Pipeline on an 8 GB Laptop
 Imagine reading a 1,000,000-row CSV (~120 MB on disk) on an 8 GB Ryzen 3 laptop or a 256 MB Airflow container:
@@ -2755,16 +2793,6 @@ Financial and e-commerce data teams run automated nightly Python reconciliation 
               explanation:
                 'After yielding two full batches of 100, the remaining 35 items stay stuck inside `batch` and are discarded when the function exits unless explicitly flushed with `if batch: yield batch`.',
               tags: ['python-generators', 'data-quality'],
-            },
-            {
-              kind: 'truefalse',
-              id: 'p9-m2-l5-q2',
-              prompt:
-                'In Python, `Decimal("19.99") - Decimal("10.00") == Decimal("9.99")` avoids IEEE 754 binary floating-point representation drift during financial reconciliation.',
-              answer: true,
-              explanation:
-                'True. Always construct `Decimal` from strings (e.g., `Decimal("19.99")`), never from floats (`Decimal(19.99)` already carries binary float error).',
-              tags: ['python-decimal', 'financial-ledger'],
             },
           ],
         },
@@ -3255,30 +3283,7 @@ flowchart TD
   3. **SQL Fan-Out Join:** Joining a 1-to-many table (\`orders → order_items\`) directly to another 1-to-many table (\`orders → payments\`) creates a mini Cartesian product per order! (You will fix this exact bug in the exercise below!)
 - **Fix & Prevent:** Roll back or overwrite affected partitions atomically, then enforce automated \`unique\` + \`not_null\` dbt/Soda tests and row-count reconciliation gates that block Gold publish if any duplicate appears.
 
-### Scenario 4: "An Upstream Microservice Changed Its Schema Overnight Without Telling Us"
-- **Triage:** Determine whether the pipeline **failed loudly** (good — stopped bad data) or **failed silently** (worst case — dropped nulls or wrote empty European revenue!). Inspect raw Bronze payloads vs. expected schema.
-- **Contain:** Halt downstream Gold updates so dashboards stay on the last valid snapshot; preserve all raw incoming payloads in Bronze/DLQ so zero events are lost.
-- **Fix:** Update the Silver parser/dbt model to handle both old and new payload shapes gracefully (e.g., \`COALESCE(new_col, old_col)\`), backfill the missed window from raw Bronze/DLQ, and validate totals.
-- **Prevent:** Enforce **Schema Registry (\`BACKWARD\` compatibility)** on Kafka topics, add **Pydantic / Soda data contracts** at ingestion routing unexpected fields to a DLQ with PagerDuty alerts to the *producing* team, and establish a breaking-change PR review hook on shared API schemas.
-
-### Scenario 5: "Our Cloud Data Warehouse / Spark Bill Spiked 4x Overnight"
-- **Triage:** Immediately open billing/query telemetry (\`INFORMATION_SCHEMA.JOBS\` in BigQuery, \`QUERY_HISTORY\` in Snowflake, AWS Cost Explorer + Spark History Server) and rank the **top 10 most expensive queries/jobs by bytes scanned or compute credits**.
-- **Top Culprits:**
-  1. A BI tool or analyst running \`SELECT *\` repeatedly without a partition filter (\`WHERE order_date >= ...\`) over a 10 TB unclustered table.
-  2. A newly merged incremental dbt model missing its \`is_incremental()\` predicate — triggering a full multi-year refresh every 15 minutes!
-  3. A runaway accidental Cartesian join or un-suspended XL warehouse left idle with auto-suspend disabled.
-  4. Spark data skew causing 50 nodes to sit idle for 4 hours waiting on 1 straggler task.
-- **Contain & Prevent:** Kill runaway queries/clusters immediately, enforce **warehouse resource monitors / daily credit caps**, require partition filters (\`require_partition_filter = true\`), configure auto-suspend (60s), and wire automated **FinOps anomaly alerts** (Slack/PagerDuty when daily spend exceeds 1.5x rolling 7-day average).
-
----
-
-## Systems Internals Quick-Defense (Senior Follow-Ups)
-
-| Topic | Crisp 30-Second Senior Defense |
-| :--- | :--- |
-| **Row (Postgres) vs. Columnar (Parquet/DuckDB)** | Postgres packs whole rows in 8 KB slotted pages + WAL for fast point lookups & ACID single-row updates, wasting I/O on wide analytical scans. Parquet/DuckDB store homogeneous columns contiguously in row groups, unlocking RLE/dictionary compression, column pruning (read only 2 of 80 columns), and CPU SIMD vectorized loops — terrible for single-row OLTP updates due to write amplification. |
-| **Spark Catalyst & AQE** | Catalyst compiles SQL/DataFrames through Unresolved → Analyzed → Optimized Logical Plan (predicate pushdown, column pruning) → Physical Plan. **Adaptive Query Execution (AQE)** re-optimizes *between shuffle stages* at runtime: coalescing tiny post-shuffle partitions, switching Sort-Merge Joins to Broadcast Hash Joins when filtered tables shrink below threshold, and splitting skewed partitions automatically. |
-| **Kafka 4.0 KRaft vs. ZooKeeper** | ZooKeeper stored cluster metadata outside Kafka, causing slow 30s+ controller failovers and scaling ceilings. Kafka 4.0 removed ZooKeeper completely: **KRaft** stores metadata inside a replicated internal Raft log (\`@metadata\`), keeping follower controllers hot in memory for sub-second failover and millions of partitions. |`,
+**Fan-out in numbers.** Order \`o1\` has 3 items (\$10, \$10, \$20 = \$40) and 2 payments (\$25 + \$15 = \$40). Join both children to \`orders\` and \`o1\` becomes \`3 × 2 = 6\` rows. \`SUM(item_price)\` now reads \$80 (each item appears twice) and \`SUM(payment)\` reads \$120 (each payment three times), so a reconciliation that should show \$0 difference shows \$40 of phantom variance, and the dashboard total is inflated by a factor that depends on each order's shape. Three habits catch it in under a minute: compare \`COUNT(*)\` before and after each join (a LEFT JOIN that *adds* rows is a 1-to-many); check the grain of every table you join against the grain you want; and **never "fix" it with \`SUM(DISTINCT ...)\`**, which also collapses two legitimately equal \$10 items into one.`,
         },
         {
           type: 'quiz',
@@ -3299,6 +3304,44 @@ flowchart TD
                 'When Bronze matches the source exactly, duplicates were introduced during transformation or loading — classic culprits are fan-out joins across two 1-to-many relationships or non-idempotent append retries.',
               tags: ['scenario-duplicates', 'sql-fanout'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Scenario 4: "An Upstream Microservice Changed Its Schema Overnight Without Telling Us"
+- **Triage:** Determine whether the pipeline **failed loudly** (good — stopped bad data) or **failed silently** (worst case — dropped nulls or wrote empty European revenue!). Inspect raw Bronze payloads vs. expected schema.
+- **Contain:** Halt downstream Gold updates so dashboards stay on the last valid snapshot; preserve all raw incoming payloads in Bronze/DLQ so zero events are lost.
+- **Fix:** Update the Silver parser/dbt model to handle both old and new payload shapes gracefully (e.g., \`COALESCE(new_col, old_col)\`), backfill the missed window from raw Bronze/DLQ, and validate totals.
+- **Prevent:** Enforce **Schema Registry (\`BACKWARD\` compatibility)** on Kafka topics, add **Pydantic / Soda data contracts** at ingestion routing unexpected fields to a DLQ with PagerDuty alerts to the *producing* team, and establish a breaking-change PR review hook on shared API schemas.
+
+### Scenario 5: "Our Cloud Data Warehouse / Spark Bill Spiked 4x Overnight"
+- **Triage:** Immediately open billing/query telemetry (\`INFORMATION_SCHEMA.JOBS\` in BigQuery, \`QUERY_HISTORY\` in Snowflake, AWS Cost Explorer + Spark History Server) and rank the **top 10 most expensive queries/jobs by bytes scanned or compute credits**.
+- **Top Culprits:**
+  1. A BI tool or analyst running \`SELECT *\` repeatedly without a partition filter (\`WHERE order_date >= ...\`) over a 10 TB unclustered table.
+  2. A newly merged incremental dbt model missing its \`is_incremental()\` predicate — triggering a full multi-year refresh every 15 minutes!
+  3. A runaway accidental Cartesian join or un-suspended XL warehouse left idle with auto-suspend disabled.
+  4. Spark data skew causing 50 nodes to sit idle for 4 hours waiting on 1 straggler task.
+- **Contain & Prevent:** Kill runaway queries/clusters immediately, enforce **warehouse resource monitors / daily credit caps**, require partition filters (\`require_partition_filter = true\`), configure auto-suspend (60s), and wire automated **FinOps anomaly alerts** (Slack/PagerDuty when daily spend exceeds 1.5x rolling 7-day average).
+
+**The first query you run.** On BigQuery, rank yesterday's jobs by billed bytes (always filter on \`creation_time\`, the partitioning column of the view, or the diagnostic query itself scans far more than it needs):
+
+\`\`\`sql
+SELECT user_email,
+       job_id,
+       ROUND(total_bytes_billed / POW(10, 12), 3) AS tb_billed,
+       statement_type
+FROM   \`region-us\`.INFORMATION_SCHEMA.JOBS_BY_PROJECT
+WHERE  creation_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 DAY)
+  AND  job_type = 'QUERY'
+ORDER  BY total_bytes_billed DESC
+LIMIT  10;
+\`\`\`
+
+In Snowflake the equivalent is \`SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY\` for the costly statements plus \`WAREHOUSE_METERING_HISTORY\` for credits per warehouse per hour. Say out loud what the result tells you: **one user and one query repeated 96 times a day** is a scheduled job (look for the missing incremental predicate); **many users on one big table** is a missing partition filter or a dashboard that refreshes too often; **one warehouse burning credits overnight with few queries** is auto-suspend disabled. The fix differs for each, which is why "measure first" is the real answer and not a platitude.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'mcq',
               id: 'p9-m2-l6-q2',
@@ -3315,6 +3358,27 @@ flowchart TD
                 'Always measure before acting: ranking queries by credits/bytes scanned pinpoints the exact offending job, missing partition predicate, or misconfigured incremental model within minutes.',
               tags: ['scenario-cost-spike', 'finops'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Delivering It Out Loud: The 90-Second Shape
+
+Interviewers listen for structure and for what you *ask*, more than for a perfect diagnosis. A reliable shape: **(1) one clarifying question** ("Is the dashboard wrong or only late? Did anything deploy in the last 24 hours?", 10 seconds), **(2) the first thing you would look at and why** (20 seconds), **(3) the most likely two root causes and how you would tell them apart** (30 seconds), **(4) containment, fix and prevention** (30 seconds). Candidates who jump straight to a single confident cause are marked down when the interviewer replies "it is not that"; candidates who show how they would discriminate between causes are marked up even when the first guess is wrong.
+
+---
+
+## Systems Internals Quick-Defense (Senior Follow-Ups)
+
+| Topic | Crisp 30-Second Senior Defense |
+| :--- | :--- |
+| **Row (Postgres) vs. Columnar (Parquet/DuckDB)** | Postgres packs whole rows in 8 KB slotted pages + WAL for fast point lookups & ACID single-row updates, wasting I/O on wide analytical scans. Parquet/DuckDB store homogeneous columns contiguously in row groups, unlocking RLE/dictionary compression, column pruning (read only 2 of 80 columns), and CPU SIMD vectorized loops — terrible for single-row OLTP updates due to write amplification. |
+| **Spark Catalyst & AQE** | Catalyst compiles SQL/DataFrames through Unresolved → Analyzed → Optimized Logical Plan (predicate pushdown, column pruning) → Physical Plan. **Adaptive Query Execution (AQE)** re-optimizes *between shuffle stages* at runtime: coalescing tiny post-shuffle partitions, switching Sort-Merge Joins to Broadcast Hash Joins when filtered tables shrink below threshold, and splitting skewed partitions automatically. |
+| **Kafka 4.0 KRaft vs. ZooKeeper** | ZooKeeper stored cluster metadata outside Kafka, causing slow 30s+ controller failovers and scaling ceilings. Kafka 4.0 removed ZooKeeper completely: **KRaft** stores metadata inside a replicated internal Raft log (\`@metadata\`), keeping follower controllers hot in memory for sub-second failover and millions of partitions. |`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'mcq',
               id: 'p9-m2-l6-q3',
@@ -3475,6 +3539,16 @@ LIMIT 20;`,
           url: 'https://docs.getdbt.com/docs/build/data-tests',
           publisher: 'dbt Labs',
         },
+        {
+          title: 'BigQuery Documentation — INFORMATION_SCHEMA.JOBS views',
+          url: 'https://cloud.google.com/bigquery/docs/information-schema-jobs',
+          publisher: 'Google Cloud',
+        },
+        {
+          title: 'Snowflake Documentation — ACCOUNT_USAGE.QUERY_HISTORY view',
+          url: 'https://docs.snowflake.com/en/sql-reference/account-usage/query_history',
+          publisher: 'Snowflake',
+        },
       ],
     },
 
@@ -3618,11 +3692,32 @@ Almost every modeling interviewer asks: *"Customer #42 was in the \`Bronze\` loy
 | 1002 | 42 | Platinum | 2026-02-01 | 9999-12-31 | \`TRUE\` |
 
   3. When loading \`fct_order_lines\`, look up the surrogate key matching \`order_date >= effective_from AND order_date < effective_to\`. January's $500 order stamps \`customer_sk = 1001\` (\`Bronze\`); February's order stamps \`customer_sk = 1002\` (\`Platinum\`)!
-  4. **Bonus senior answer:** *"How does an analyst report all historical orders under Customer #42's **current** tier?"* Simply join \`fct_order_lines\` to \`dim_customer_scd2\` via the natural key \`customer_id\` filtered to \`WHERE is_current = TRUE\` — SCD Type 2 gives you **both** *as-was* (via \`customer_sk\`) AND *as-is* (via \`customer_id + is_current\`) reporting!
-
----
-
-## Step 6 — Verify Your Schema With Live Executive SQL (Minutes 38–45)
+  4. **Bonus senior answer:** *"How does an analyst report all historical orders under Customer #42's **current** tier?"* Simply join \`fct_order_lines\` to \`dim_customer_scd2\` via the natural key \`customer_id\` filtered to \`WHERE is_current = TRUE\` — SCD Type 2 gives you **both** *as-was* (via \`customer_sk\`) AND *as-is* (via \`customer_id + is_current\`) reporting!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m2-l7-q3',
+              prompt:
+                'How does a well-designed SCD Type 2 dimension (`dim_customer_scd2`) allow analysts to report revenue by a customer’s **historical tier at purchase time (as-was)** AND by their **current tier today (as-is)**?',
+              options: [
+                'By overwriting the tier column daily and keeping backups on tape',
+                'Join `fct_order_lines` on `customer_sk` (stamped via point-in-time lookup) for **as-was** history, OR join on `customer_id` with `WHERE d.is_current = TRUE` for **as-is** reporting',
+                'By duplicating every order row once per historical customer version',
+                'SCD Type 2 only supports current-state reporting',
+              ],
+              answer: 1,
+              explanation:
+                'Stamping the versioned `customer_sk` on the fact table freezes the exact as-was attributes, while keeping the natural `customer_id` plus `is_current = TRUE` enables instant as-is rollups with zero fan-out.',
+              tags: ['dimensional-modeling', 'scd-type-2'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Step 6 — Verify Your Schema With Live Executive SQL (Minutes 38–45)
 
 Never end a modeling whiteboard by saying *"And that's my schema."* Spend the final 5 minutes writing **1–2 real SQL queries** against your own tables on the board (for example, *"Quarterly revenue by historical customer tier vs. current tier"*). Walking through the actual SQL proves:
 1. There is **zero fan-out** (every join from fact to dimension is strictly \`N:1\` on surrogate primary keys).
@@ -3655,22 +3750,6 @@ To verify you can generalize beyond e-commerce, watch how the exact same 6-step 
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m2-l7-q3',
-              prompt:
-                'How does a well-designed SCD Type 2 dimension (`dim_customer_scd2`) allow analysts to report revenue by a customer’s **historical tier at purchase time (as-was)** AND by their **current tier today (as-is)**?',
-              options: [
-                'By overwriting the tier column daily and keeping backups on tape',
-                'Join `fct_order_lines` on `customer_sk` (stamped via point-in-time lookup) for **as-was** history, OR join on `customer_id` with `WHERE d.is_current = TRUE` for **as-is** reporting',
-                'By duplicating every order row once per historical customer version',
-                'SCD Type 2 only supports current-state reporting',
-              ],
-              answer: 1,
-              explanation:
-                'Stamping the versioned `customer_sk` on the fact table freezes the exact as-was attributes, while keeping the natural `customer_id` plus `is_current = TRUE` enables instant as-is rollups with zero fan-out.',
-              tags: ['dimensional-modeling', 'scd-type-2'],
-            },
             {
               kind: 'truefalse',
               id: 'p9-m2-l7-q4',

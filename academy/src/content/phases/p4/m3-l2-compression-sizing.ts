@@ -172,7 +172,7 @@ Compression trades CPU cycles for fewer bytes stored on disk and transferred ove
 | Codec | Compression ratio | Decompression speed | Splittable (raw text)? | Best use in 2026 |
 |---|---|---|---|---|
 | **Zstd (Zstandard)** | High (near Gzip, tunable levels 1–22) | Very fast | No (raw) / **Yes inside Parquet** | **Modern default** for Parquet, Iceberg, Delta and cold/warm data |
-| **Snappy** | Moderate | Very fast | No (raw) / **Yes inside Parquet** | Legacy Parquet default; hot compute clusters prioritising minimal CPU |
+| **Snappy** | Moderate | Very fast | No (raw) / **Yes inside Parquet** | Long-time Parquet default (still the default in several writers); hot compute clusters prioritising minimal CPU |
 | **LZ4** | Low–moderate | Ultra-fast | No (raw) / **Yes inside Parquet** | Spark shuffle spills, Kafka wire compression, ultra-low-latency pipelines |
 | **Gzip** | High | Slow | **No** | Archival text logs, HTTP APIs, interoperability when Zstd is unavailable |
 | **Bzip2** | Very high | Very slow | Yes (block-based) | Rare today — largely superseded by Zstd |
@@ -182,9 +182,9 @@ Suppose a partner drops a single **10 GB \`events.csv.gz\`** file into S3 and yo
 
 **They cannot.** A raw Gzip stream has no internal seek boundaries — byte 5,000,000,000 depends on the compression dictionary built from bytes 0 through 4,999,999,999. **One single core** must decompress the entire 10 GB serially while the other 15 cores sit idle!
 
-Why doesn't this happen with **Parquet + Gzip** or **Parquet + Zstd**? Because Parquet does **not** compress the whole file as one stream. It compresses each **1 MB Page inside each Row Group independently** and records the exact byte offsets in the file footer. Every worker can jump straight to its assigned Row Group and decompress pages in parallel!
+Why doesn't this happen with **Parquet + Gzip** or **Parquet + Zstd**? Because Parquet does **not** compress the whole file as one stream. It compresses each **data page inside each row group independently** (the page size is a writer setting; the Parquet documentation describes it as a trade-off between point-lookup speed and metadata/compression efficiency) and records the exact byte offsets in the file footer. Every worker can jump straight to its assigned Row Group and decompress pages in parallel!
 
-> **Practical default for 2026:** use **Parquet + Zstd (level 3)** for almost all analytical storage — you get Gzip-like storage savings (often 20–35% smaller than Snappy) at nearly Snappy's decompression speed, with full row-group splittability.
+> **Practical default for 2026:** use **Parquet + Zstd (level 3)** for almost all analytical storage — you usually get Gzip-like storage savings (clearly smaller than Snappy; measure on your own data, because the gain depends heavily on the columns) at decompression speed close to Snappy's, with full row-group splittability. Defaults lag behind this advice: DuckDB's documentation says its Parquet writer uses Snappy unless you pass \`COMPRESSION zstd\`, so set the codec explicitly.
 `,
     },
     {
@@ -222,7 +222,7 @@ Why doesn't this happen with **Parquet + Gzip** or **Parquet + Zstd**? Because P
       md: md`
 ## The small-files problem and target file sizing
 
-Object stores like Amazon S3, Google Cloud Storage and MinIO are **not** local SSDs. Every object read requires an HTTP request with ~10–50 ms of network round-trip latency, plus per-request API charges (\`LIST\` and \`GET\`). For Parquet files, each file also requires a separate footer read and creates a separate task in query engines like Spark, Trino or DuckDB.
+Object stores like Amazon S3, Google Cloud Storage and S3-compatible stores such as RustFS are **not** local SSDs. Every object read requires an HTTP request with ~10–50 ms of network round-trip latency, plus per-request API charges (\`LIST\` and \`GET\`). For Parquet files, each file also requires a separate footer read and creates a separate task in query engines like Spark, Trino or DuckDB.
 
 Compare reading **1 GB of orders** in two layouts:
 
@@ -451,10 +451,10 @@ assert plan["gets_saved"] == 0
     },
   ],
   references: [
-    { title: 'Zstandard (Zstd) Compression Algorithm', url: 'https://facebook.github.io/zstd/', publisher: 'Meta Open Source' },
+    { title: 'Zstandard (Zstd) Compression Algorithm', url: 'https://meta.github.io/zstd/', publisher: 'Meta Open Source' },
     { title: 'Apache Parquet Compression & Encodings', url: 'https://parquet.apache.org/docs/file-format/data-pages/compression/', publisher: 'Apache Software Foundation' },
     { title: 'Apache Iceberg — Maintenance & Compaction', url: 'https://iceberg.apache.org/docs/latest/maintenance/', publisher: 'Apache Software Foundation' },
-    { title: 'DuckDB — Parquet Export & Compression Options', url: 'https://duckdb.org/docs/data/parquet/overview.html', publisher: 'DuckDB Foundation' },
+    { title: 'DuckDB — Parquet Export & Compression Options', url: 'https://duckdb.org/docs/2.0/data/parquet/overview', publisher: 'DuckDB Foundation' },
     { title: 'Best Practices Design Patterns: Optimizing Amazon S3 Performance', url: 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html', publisher: 'Amazon Web Services' },
   ],
 };

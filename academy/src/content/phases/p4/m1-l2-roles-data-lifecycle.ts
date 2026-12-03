@@ -432,9 +432,9 @@ Before ingesting a new source, write down three names: the **source owner** (who
     },
     { title: 'Object Lifecycle Management (Cloud Storage)', url: 'https://cloud.google.com/storage/docs/lifecycle', publisher: 'Google Cloud' },
     {
-      title: 'Regulation (EU) 2016/679 (GDPR) — official text',
-      url: 'https://eur-lex.europa.eu/eli/reg/2016/679/oj',
-      publisher: 'Publications Office of the European Union',
+      title: 'GDPR guidelines, recommendations and best practices (storage limitation, erasure, data protection by design)',
+      url: 'https://www.edpb.europa.eu/our-work-tools/general-guidance/gdpr-guidelines-recommendations-best-practices_en',
+      publisher: 'European Data Protection Board',
     },
   ],
 };

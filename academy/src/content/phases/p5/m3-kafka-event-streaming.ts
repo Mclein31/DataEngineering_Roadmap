@@ -1758,7 +1758,7 @@ CDC is overkill for a 10,000-row reference table that changes monthly: a nightly
         },
       ],
       references: [
-        { title: 'Apache Avro Specification — Schema Resolution', url: 'https://avro.apache.org/docs/current/specification/#schema-resolution', publisher: APACHE },
+        { title: 'Apache Avro Specification — Schema Resolution', url: 'https://avro.apache.org/docs/1.12.0/specification/#schema-resolution', publisher: APACHE },
         { title: 'Confluent Schema Registry — Schema Evolution & Compatibility', url: 'https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html', publisher: CONFLUENT },
         { title: 'Debezium Documentation — PostgreSQL Connector', url: 'https://debezium.io/documentation/reference/stable/connectors/postgresql.html', publisher: DEBEZIUM },
       ],

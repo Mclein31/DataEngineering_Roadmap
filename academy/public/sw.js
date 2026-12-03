@@ -10,6 +10,9 @@
  * - Pinned CDN assets (Pyodide v0.27.2, Mermaid 11.4.1): cache-first with versioned cache names.
  * - Everything else & non-GET: network-only.
  * - Runtime cache size cap: ~150 MB (evicts oldest non-shell entries).
+ * - "Make available offline" (src/pwa/offline.ts) fetches every file through these same handlers, so they land in
+ *   the caches above; the page keeps its manifest in OFFLINE_CACHE and checks it against Cache Storage.
+ *   The cache names here must match CACHE_NAMES in that file (offline.test.ts compares them).
  */
 
 const SHELL_CACHE = 'de-academy-shell-v1';
@@ -17,6 +20,8 @@ const ASSETS_CACHE = 'de-academy-assets-v1';
 const CDN_PYODIDE_CACHE = 'de-academy-pyodide-0.27.2';
 const CDN_MERMAID_CACHE = 'de-academy-mermaid-11.4.1';
 const META_CACHE = 'de-academy-meta-v1';
+// Written by the page (src/pwa/offline.ts): the list of files "Make available offline" saved. Keep it across updates.
+const OFFLINE_CACHE = 'de-academy-offline-v1';
 
 const ACTIVE_CACHES = new Set([
   SHELL_CACHE,
@@ -24,6 +29,7 @@ const ACTIVE_CACHES = new Set([
   CDN_PYODIDE_CACHE,
   CDN_MERMAID_CACHE,
   META_CACHE,
+  OFFLINE_CACHE,
 ]);
 
 const PYODIDE_PREFIX = 'https://cdn.jsdelivr.net/pyodide/v0.27.2/full/';
@@ -219,7 +225,9 @@ async function handleNavigation(request, urls) {
 
 async function handleCacheFirst(request, cacheName, urls) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  // ignoreVary: static hosts often send "Vary: Origin" and a script/style tag sends an Origin header that a plain
+  // fetch() does not, so files saved by "Make available offline" would otherwise never match the page's requests.
+  const cached = await cache.match(request, { ignoreVary: true });
   if (cached) return cached;
 
   const networkResponse = await fetch(request);
@@ -231,7 +239,7 @@ async function handleCacheFirst(request, cacheName, urls) {
 
 function handleStaleWhileRevalidate(event, request, urls) {
   return caches.open(SHELL_CACHE).then(async (cache) => {
-    const cached = await cache.match(request);
+    const cached = await cache.match(request, { ignoreVary: true });
     const fetchPromise = fetch(request)
       .then(async (networkResponse) => {
         if (isCacheableResponse(networkResponse)) {

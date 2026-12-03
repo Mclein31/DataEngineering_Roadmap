@@ -10,7 +10,7 @@ Every lesson and project in Data Engineering Academy carries an `ExecutionTier` 
 |---|---|---|---|---|---|---|
 | **`browser`** | Browser Web Workers (WASM + pure TS) | None (just open the app) | Very light: one worker at a time; < 250 KB initial JS; ~10–30 MB cached Pyodide/PGlite | Yes (after first visit) | $0 | Full browser sandbox (no host disk, OS, or network access) |
 | **`local`** | Your Mac or Linux OS (`uv`, Python 3.12, `psql`, `dbt`, Spark local, Airflow standalone) | One-time tool install ([`SETUP.md`](./SETUP.md)) | Light–Medium: DuckDB/dbt ~200 MB; Spark `local[2]` ~2 GB; Airflow standalone ~1–1.5 GB | Yes | $0 | Runs in your user account / Python `venv` |
-| **`container`** | Local Docker / OrbStack / Colima (`kafka`, `redpanda`, `localstack`, `minio`, Compose stacks) | Docker Engine + Compose ([`SETUP.md`](./SETUP.md)) | Medium–Heavy: Kafka/Redpanda ~512 MB–1 GB; Airflow Compose ≥ 4 GB (use `standalone` on 8 GB) | Yes (after `docker pull`) | $0 | Containerized Linux namespaces; stop stacks when done |
+| **`container`** | Local Docker / OrbStack / Colima (`kafka`, `redpanda`, `rustfs`, `localstack`, Compose stacks) | Docker Engine + Compose ([`SETUP.md`](./SETUP.md)) | Medium–Heavy: Kafka/Redpanda ~512 MB–1 GB; Airflow Compose ≥ 4 GB (use `standalone` on 8 GB) | Yes (after `docker pull`) | $0 | Containerized Linux namespaces; stop stacks when done |
 | **`cloud`** | Real cloud sandboxes & free tiers (BigQuery Sandbox, AWS Free Tier, GCP) | Cloud account + billing alarms ([`SETUP.md`](./SETUP.md)) | Minimal local RAM (runs remotely) | No | Free sandbox / Free Tier (requires budget alerts & teardown) | Isolated in your cloud project/IAM account |
 
 ---
@@ -47,7 +47,7 @@ Used when workloads need native OS files, multi-gigabyte streaming/batch files, 
 
 Used when an architecture requires multi-service orchestration, persistent message brokers, or AWS-compatible APIs without incurring cloud spend.
 
-- **Tools**: Docker Engine / OrbStack / Colima + Docker Compose running Apache Kafka 4.x (KRaft single-node, `KAFKA_HEAP_OPTS="-Xmx512m -Xms512m"`), Redpanda (`--mode=dev-container`), LocalStack (S3/SQS/Lambda/IAM on port `4566`), MinIO (S3 API on `9000` + Console on `9001`), and full Airflow 3 Compose stacks (recommended for 16 GB RAM).
+- **Tools**: Docker Engine / OrbStack / Colima + Docker Compose running Apache Kafka 4.x (KRaft single-node, `KAFKA_HEAP_OPTS="-Xmx512m -Xms512m"`), Redpanda (`--mode=dev-container`), RustFS (the default local S3: API on `9000`, web console on `9001`, pinned `rustfs/rustfs:1.0.7`, about 30 MB RAM idle), LocalStack (only when a lesson needs IAM/SQS/Lambda/Glue/KMS emulation, port `4566`), and full Airflow 3 Compose stacks (recommended for 16 GB RAM).
 - **Which Academy features use `container`:**
   - Streaming, lakehouse catalog, observability (OpenLineage/Marquez), and infrastructure lessons marked `tier: 'container'`
   - Capstone projects with `tier: 'container'` that ship `Dockerfile` / `docker-compose.yml` templates inside `Project.starterFiles`
@@ -63,4 +63,4 @@ Used for managed cloud data warehousing, IAM/KMS governance concepts, cloud stor
   - Cloud & certification-prep lessons marked `tier: 'cloud'` (e.g., Phase 6 Cloud, Phase 9 Certifications)
   - Cloud capstone projects with `tier: 'cloud'` and certification tracks (`Credential` items in `src/content/credentials.ts`)
 
-> **Rule of thumb:** Always prototype in **`browser`**, validate with real data in **`local`** or **`container`** (`LocalStack` / `MinIO`), and only touch **`cloud`** after enabling your budget alarms and reviewing the teardown checklist in [`SETUP.md`](./SETUP.md).
+> **Rule of thumb:** Always prototype in **`browser`**, validate with real data in **`local`** or **`container`** (`RustFS` / `LocalStack`), and only touch **`cloud`** after enabling your budget alarms and reviewing the teardown checklist in [`SETUP.md`](./SETUP.md).

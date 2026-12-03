@@ -25,6 +25,7 @@ import {
   xpTotal,
 } from '../state';
 import { useEffect } from 'react';
+import { OfflinePanel } from '../pwa/OfflinePanel';
 
 type Tab = 'overview' | 'history' | 'notes' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
@@ -392,6 +393,8 @@ function Settings() {
           )}
         </div>
       </Section>
+
+      <OfflinePanel />
 
       <Section title="Reset">
         <div className="card stack-12">

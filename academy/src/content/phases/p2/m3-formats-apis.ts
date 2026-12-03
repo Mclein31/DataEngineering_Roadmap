@@ -144,37 +144,7 @@ order_id,customer,amount
 
 \`line.split(",")\` gives four fields for the second line — \`'"Dan'\`, \`' Jr"'\` — and every column after it shifts. The CSV format uses **quoting**: a field wrapped in double quotes may contain the delimiter, and a literal quote inside is doubled (\`""\`). The \`csv\` module implements all of that:
 
-\`\`\`python
-import csv
-from pathlib import Path
-
-with open(Path("data/raw/orders.csv"), newline="", encoding="utf-8-sig") as f:
-    reader = csv.DictReader(f)          # uses the first row as field names
-    print(reader.fieldnames)            # ['order_id', 'customer_email', ...]
-    for row in reader:                  # each row is a dict of str -> str
-        print(row["order_id"], row["amount"])
-\`\`\`
-
-Three details that matter:
-
-- \`newline=""\` — lets the csv module see the raw line endings, so quoted fields containing newlines and Windows \`\r\n\` endings are handled correctly. The docs require it for both reading and writing.
-- \`encoding="utf-8-sig"\` — strips an Excel BOM if present (Module 2).
-- **Every value is a string.** \`row["amount"]\` is \`"19.90"\`, not \`19.9\`; an empty cell is \`""\`, not \`None\`. Converting and validating types is *your* job.
-
-Other dialects: \`csv.reader(f, delimiter=";")\` for semicolon files (common in Europe, where the comma is the decimal separator); \`delimiter="\t"\` for TSV.
-
-### Writing CSV
-
-\`\`\`python
-fieldnames = ["order_id", "email", "amount"]
-with open("data/clean/orders.csv", "w", newline="", encoding="utf-8") as f:
-    writer = csv.DictWriter(f, fieldnames=fieldnames)
-    writer.writeheader()
-    writer.writerow({"order_id": 1001, "email": "ana@example.com", "amount": 19.9})
-    writer.writerows(more_rows)          # quoting is applied automatically when needed
-\`\`\`
-
-Without \`newline=""\` on Windows you get blank lines between rows; on all platforms you risk mangled embedded newlines.`,
+`,
         },
         {
           type: 'quiz',
@@ -194,6 +164,34 @@ Without \`newline=""\` on Windows you get blank lines between rows; on all platf
                 'The csv module implements quoting rules (RFC 4180-style). It does **not** convert types — every field is still a string.',
               tags: ['python-csv'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`\`\`\`python
+import csv
+from pathlib import Path
+
+with open(Path("data/raw/orders.csv"), newline="", encoding="utf-8-sig") as f:
+    reader = csv.DictReader(f)          # uses the first row as field names
+    print(reader.fieldnames)            # ['order_id', 'customer_email', ...]
+    for row in reader:                  # each row is a dict of str -> str
+        print(row["order_id"], row["amount"])
+\`\`\`
+
+Three details that matter:
+
+- \`newline=""\` — lets the csv module see the raw line endings, so quoted fields containing newlines and Windows \`\r\n\` endings are handled correctly. The docs require it for both reading and writing.
+- \`encoding="utf-8-sig"\` — strips an Excel BOM if present (Module 2).
+- **Every value is a string.** \`row["amount"]\` is \`"19.90"\`, not \`19.9\`; an empty cell is \`""\`, not \`None\`. Converting and validating types is *your* job.
+
+Other dialects: \`csv.reader(f, delimiter=";")\` for semicolon files (common in Europe, where the comma is the decimal separator); \`delimiter="\t"\` for TSV.
+
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'truefalse',
               id: 'p2-q-csv-types',
@@ -203,6 +201,21 @@ Without \`newline=""\` on Windows you get blank lines between rows; on all platf
               tags: ['python-csv'],
             },
           ],
+        },
+        {
+          type: 'text',
+          md: md`### Writing CSV
+
+\`\`\`python
+fieldnames = ["order_id", "email", "amount"]
+with open("data/clean/orders.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=fieldnames)
+    writer.writeheader()
+    writer.writerow({"order_id": 1001, "email": "ana@example.com", "amount": 19.9})
+    writer.writerows(more_rows)          # quoting is applied automatically when needed
+\`\`\`
+
+Without \`newline=""\` on Windows you get blank lines between rows; on all platforms you risk mangled embedded newlines.`,
         },
         {
           type: 'text',

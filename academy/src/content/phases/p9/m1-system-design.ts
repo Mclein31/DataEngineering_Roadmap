@@ -83,15 +83,8 @@ Google's Site Reliability Engineering (SRE) discipline gives data engineers a pr
    - **Accuracy / Contract SLI:** Percentage of pipeline runs passing all schema, uniqueness, and business-invariant tests (e.g., non-negative revenue, valid foreign keys).
 2. **SLO (Service Level Objective):** The internal target threshold for an SLI over a rolling window — for example: *"99.0% of hourly order-mart refreshes over a rolling 30-day window complete within 15 minutes of the hour."*
 3. **SLA (Service Level Agreement):** An external or cross-departmental contract with explicit consequences (financial credits, executive escalation, or contractual remedies) if violated. Your internal SLO must always be **stricter** than your external SLA so you catch degradation before breaching the contract.
-4. **Error Budget:** The allowable unreliability implied by an SLO: \`Error Budget = 100% - SLO\`. Over 30 days (720 hourly runs), a 99.0% freshness SLO grants an error budget of \`7.2\` late runs (rounded down to 7 allowed breaches per 30 days). If you burn 80% of the budget in week 1, you freeze feature work and invest exclusively in pipeline stability!
 
-> **Why 100% is the wrong target:** Pushing a pipeline from 99.9% to 99.99% reliability often multiplies infrastructure complexity and cloud spend by 5x–10x (multi-region active-active replication, dual ingestion clusters). Always tie the SLO to real business cost.`,
-        },
-        {
-          type: 'callout',
-          tone: 'tip',
-          title: 'Interview Signal: Separate Freshness Tiers Early',
-          md: `When an interviewer asks for "real-time analytics", explicitly ask: *"Which specific metrics truly need sub-minute latency, and which dashboards are checked once a morning?"* Splitting a system into a lean **daily batch core** plus a targeted **low-latency path** for only the 1–2 alerts that need it immediately signals senior engineering judgment.`,
+A useful way to keep the three terms apart is to ask *who is promised what, and what happens on a miss*. The SLI is a **number you measure**; the SLO is a **target you set for yourselves** (missing it triggers engineering work, not lawyers); the SLA is a **promise to someone else** (missing it triggers credits or escalation). Writing "the pipeline should be 99% reliable" in a design doc names none of the three, which is exactly why interviewers push back on it.`,
         },
         {
           type: 'quiz',
@@ -112,6 +105,27 @@ Google's Site Reliability Engineering (SRE) discipline gives data engineers a pr
                 'An SLI must measure user-visible data outcomes (freshness + correctness before cutoff), not internal CPU metrics. The internal SLO (99.5% by 07:30 UTC) is deliberately stricter than the external SLA (99.0% by 08:00 UTC) so engineers get buffer time to remediate before breaching partner contracts. A 100% SLO leaves zero error budget and is economically unrealistic.',
               tags: ['system-design-slo', 'data-reliability'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Error Budgets: Turning an SLO Into a Decision Rule
+
+The **error budget** is the allowable unreliability implied by an SLO: \`Error Budget = 100% - SLO\`. Over 30 days (720 hourly runs), a 99.0% freshness SLO grants \`7.2\` late runs (round down: 7 allowed breaches per 30 days).
+
+The budget matters because it converts an argument into arithmetic. Suppose ShopStream's hourly order mart has a 99.5% SLO, so \`0.005 × 720 = 3.6\` late runs a month. By day 8 a flaky upstream API has already caused 3 late runs, so roughly 83% of the budget is gone with 22 days left. The rule agreed in advance (and written in the design doc, not invented during the incident) is: **burn more than 75% in the first third of the window and feature work freezes until reliability work lands.** No one has to win a debate about whether the pager noise is "bad enough".
+
+> **Why 100% is the wrong target:** Pushing a pipeline from 99.9% to 99.99% reliability often multiplies infrastructure complexity and cloud spend by 5x–10x (multi-region active-active replication, dual ingestion clusters). A 100% SLO leaves a budget of zero, so the first retry of a flaky API call is already an "outage". Always tie the SLO to real business cost.`,
+        },
+        {
+          type: 'callout',
+          tone: 'tip',
+          title: 'Interview Signal: Separate Freshness Tiers Early',
+          md: `When an interviewer asks for "real-time analytics", explicitly ask: *"Which specific metrics truly need sub-minute latency, and which dashboards are checked once a morning?"* Splitting a system into a lean **daily batch core** plus a targeted **low-latency path** for only the 1–2 alerts that need it immediately signals senior engineering judgment.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'truefalse',
               id: 'p9-m1-l1-q2',
@@ -166,9 +180,32 @@ min_partitions = peak_mb_per_sec / 5.0                            # 30 -> round 
 Look at what those 12 lines of arithmetic immediately reveal:
 - **Storage economics:** At ~$23/TB/month for S3 Standard, storing 1,971 TB raw on S3 Standard would cost **~$45,300/month** — unless you immediately propose **S3 lifecycle policies** (90 days S3 Standard → Intelligent-Tiering / Glacier Instant Retrieval at ~$4/TB/month), slashing long-term storage cost by **>75%**. Interviewers LOVE seeing capacity math flow straight into FinOps governance.
 - **Partition sizing:** Sizing Kafka for *average* (50 MB/s → 10 partitions) would fall behind during a 3x flash sale (150 MB/s). Sizing for *peak* (32 partitions) lets up to 32 consumer tasks scale out cleanly without re-partitioning (which breaks key ordering!).
-- **Single-node reality check:** Now re-run the same math for a B2B SaaS startup doing **500 events/sec** (0.25 MB/s = 21.6 GB/day raw = **5.4 GB/day Parquet**). Would you still deploy a 10-broker Kafka cluster and 32-node Spark cluster? Absolutely not — PostgreSQL + DuckDB handles 5.4 GB/day on one laptop!
-
----
+- **Single-node reality check:** Now re-run the same math for a B2B SaaS startup doing **500 events/sec** (0.25 MB/s = 21.6 GB/day raw = **5.4 GB/day Parquet**). Would you still deploy a 10-broker Kafka cluster and 32-node Spark cluster? Absolutely not — PostgreSQL + DuckDB handles 5.4 GB/day on one laptop!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m1-l1-q3',
+              prompt:
+                'A ShopStream partner feed averages **20,000 events/sec** at **250 bytes** per raw JSON event and peaks at 4x. Using the decimal constants above and a conservative 4x Parquet compression, which pair is closest: **compressed lake volume per day** and **peak ingest rate**?',
+              options: [
+                '≈ 432 GB/day compressed, 20 MB/s peak',
+                '≈ 108 GB/day compressed, 20 MB/s peak',
+                '≈ 108 GB/day compressed, 5 MB/s peak',
+                '≈ 27 GB/day compressed, 80 MB/s peak',
+              ],
+              answer: 1,
+              explanation:
+                'Average rate = 20,000 × 250 B = 5 MB/s. Raw volume = 5 × 86.4 = 432 GB/day, and 4x compression gives ≈ 108 GB/day. Peak = 5 MB/s × 4 = 20 MB/s, which is what ingestion and Kafka partitions must be sized for. The first option forgets the compression step, the third quotes the average rather than the peak, and the fourth is wrong on both numbers (it applies the compression twice and multiplies the peak by 16).',
+              tags: ['capacity-estimation', 'system-design-slo'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `---
 
 ## Real-World Industry Application
 At mature data teams (Shopify, Stripe, Airbnb, Nubank), engineers write a 1-page **Request for Comments (RFC)** before creating a new pipeline. Every RFC includes a capacity table and SLO section exactly like the one above. Finance uses the storage/compute estimate to approve cloud budgets, SRE uses the SLO to configure PagerDuty alert thresholds, and downstream analysts sign off on the freshness contract before building dashboards on top of the tables.`,
@@ -496,11 +533,32 @@ flowchart LR
         CIce --> CQuery["Trino / DuckDB / dbt (Unified SQL)"]
         CKafka -. "Optional <5s Hot Path" .-> CHot["ClickHouse / Redis Alerts"]
     end
-\`\`\`
-
----
-
-## Event Time, Processing Time, and Watermarks
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m1-l2-q1',
+              prompt:
+                'What was the **primary operational failure mode** that caused data engineering teams to move away from the classic Lambda Architecture?',
+              options: [
+                'Object storage like S3 could not store files larger than 1 GB',
+                'Maintaining two separate codebases (batch layer and speed layer) for identical business logic caused constant metric drift and doubled maintenance cost',
+                'Batch engines could not read JSON payloads',
+                'Kafka topics did not support more than one consumer group',
+              ],
+              answer: 1,
+              explanation:
+                'Lambda forced teams to duplicate business rules across a batch engine and a stream engine. Even tiny semantic differences (timezone handling, null coercion, deduplication window) produced mismatched real-time vs. historical metrics.',
+              tags: ['system-design-architecture', 'lambda-kappa-lakehouse'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Event Time, Processing Time, and Watermarks
 
 When you *do* build a streaming tier, the #1 concept interviewers test is **event time vs. processing time**:
 - **Event Time:** The timestamp when the user clicked "Buy" on their phone (\`2026-09-23T10:02:14Z\`).
@@ -526,9 +584,26 @@ Let's trace a concrete 1-minute tumbling window (\`window_sec = 60\`) with \`all
 | 3 | \`(45, $99)\` | \`[0, 60)\` | \`75\` | \`60\` | \`win_end (60) <= watermark (60)\` → **Route to Late Side-Output / DLQ!** |
 | 4 | \`(65, $12)\` | \`[60, 120)\` | \`75\` | \`60\` | \`win_end (120) > watermark (60)\` → **Accept** → \`win[60] = $62\`, \`max = 75\` |
 
-Notice why Step 3 goes to the side-output rather than mutating \`win[0]\`: once \`watermark >= 60\`, the engine has already emitted \`win[0] = $20\` downstream and freed its RAM. Routing \`(45, $99)\` to a late-arriving S3 bucket lets the nightly batch reconciliation merge it cleanly into Gold icebergs with zero memory leak and zero lost revenue.
-
-### Real-World Migration Playbook: Legacy Lambda to Lakehouse Convergence
+Notice why Step 3 goes to the side-output rather than mutating \`win[0]\`: once \`watermark >= 60\`, the engine has already emitted \`win[0] = $20\` downstream and freed its RAM. Routing \`(45, $99)\` to a late-arriving S3 bucket lets the nightly batch reconciliation merge it cleanly into Gold icebergs with zero memory leak and zero lost revenue.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p9-m1-l2-q2',
+              prompt:
+                'In event-time stream processing, a ___ advances as \`max_event_time_seen - allowed_lateness\` to tell the engine when a window can safely be closed and its state evicted from memory.',
+              answers: [['watermark']],
+              explanation:
+                'A watermark tracks progress in event time while allowing a bounded grace period (`allowed_lateness`) for out-of-order events. Without watermarks, window state grows unbounded until the stream processor crashes with OutOfMemoryError.',
+              tags: ['streaming-watermarks', 'system-design-architecture'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Real-World Migration Playbook: Legacy Lambda to Lakehouse Convergence
 When interviewing at mid-to-large enterprises, you are often asked how to migrate an existing Lambda stack without breaking live dashboards:
 1. **Land the single truth in Bronze Iceberg first:** Point Kafka Connect (or Flink) to append directly into Bronze Iceberg tables every 1–5 minutes while legacy Lambda stays running in parallel.
 2. **Consolidate transformation logic into one dbt / Spark codebase:** Rebuild the batch and speed aggregations as a single incremental SQL/PySpark pipeline reading from Iceberg snapshots.
@@ -549,37 +624,6 @@ You never need a paid AWS EMR or Confluent Cloud cluster to learn or benchmark t
           tone: 'mistake',
           title: 'Common Trap: Aggregating Streams by Processing Time',
           md: `If a Kafka consumer restarts after a 20-minute outage and you bucket sales by \`CURRENT_TIMESTAMP\` (processing time), 20 minutes of earlier orders dump into one artificial spike at the restart minute — breaking conversion charts and making historical replays impossible. Always window by **event time** with explicit watermarks.`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m1-l2-q1',
-              prompt:
-                'What was the **primary operational failure mode** that caused data engineering teams to move away from the classic Lambda Architecture?',
-              options: [
-                'Object storage like S3 could not store files larger than 1 GB',
-                'Maintaining two separate codebases (batch layer and speed layer) for identical business logic caused constant metric drift and doubled maintenance cost',
-                'Batch engines could not read JSON payloads',
-                'Kafka topics did not support more than one consumer group',
-              ],
-              answer: 1,
-              explanation:
-                'Lambda forced teams to duplicate business rules across a batch engine and a stream engine. Even tiny semantic differences (timezone handling, null coercion, deduplication window) produced mismatched real-time vs. historical metrics.',
-              tags: ['system-design-architecture', 'lambda-kappa-lakehouse'],
-            },
-            {
-              kind: 'fill',
-              id: 'p9-m1-l2-q2',
-              prompt:
-                'In event-time stream processing, a ___ advances as \`max_event_time_seen - allowed_lateness\` to tell the engine when a window can safely be closed and its state evicted from memory.',
-              answers: [['watermark']],
-              explanation:
-                'A watermark tracks progress in event time while allowing a bounded grace period (`allowed_lateness`) for out-of-order events. Without watermarks, window state grows unbounded until the stream processor crashes with OutOfMemoryError.',
-              tags: ['streaming-watermarks', 'system-design-architecture'],
-            },
-          ],
         },
         {
           type: 'exercise',
@@ -750,7 +794,69 @@ flowchart LR
     Audit -- "PASS" --> Publish["Atomic Swap / ACID MERGE\nto Production Gold Table"]
 \`\`\`
 
----
+### Where Upserts Silently Stop Being Idempotent
+
+An upsert is only idempotent if **the update expression replaces the value rather than accumulating it**, and **the source batch has at most one row per key**. Both rules are broken in real code often enough to be interview staples:
+
+\`\`\`sql
+-- Idempotent: the value is *recomputed* from the source on every run
+INSERT INTO fct_daily_revenue (order_date, channel, revenue)
+SELECT order_date, channel, SUM(amount)
+FROM   stg_orders
+WHERE  order_date = DATE '2026-09-23'
+GROUP  BY order_date, channel
+ON CONFLICT (order_date, channel)
+DO UPDATE SET revenue = EXCLUDED.revenue;
+
+-- NOT idempotent: every retry adds the day's revenue again
+--   DO UPDATE SET revenue = fct_daily_revenue.revenue + EXCLUDED.revenue;
+\`\`\`
+
+The second variant passes every test you run *once* and doubles revenue the first time Airflow retries a task. The second rule is enforced by the database itself: PostgreSQL documents that \`INSERT ... ON CONFLICT DO UPDATE\` is a "deterministic" statement that may not affect the same existing row more than once, and raises a cardinality-violation error if two proposed rows share a key (\`MERGE\` has the same rule). So if \`stg_orders\` contains the same \`order_id\` twice because of an at-least-once upstream, the load crashes at 02:00 instead of "just deduplicating". The fix is to collapse the source to one row per key *before* the upsert, for example \`ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1\`.
+
+### At-Least-Once Delivery + Idempotent Sink = Effectively-Once
+
+Brokers cannot give you "exactly once" end to end for free; what you can build is **at-least-once delivery combined with an idempotent write**, which has the same observable result. The order of two lines in a consumer decides which failure you get:
+
+| Consumer order | Crash between the two steps | Result |
+| :--- | :--- | :--- |
+| 1. write to sink → 2. commit offset | Sink has the rows, offset not committed | Batch is re-read and **written twice** (safe only if the sink is idempotent) |
+| 1. commit offset → 2. write to sink | Offset advanced, rows never written | Rows are **lost forever** (silent data loss) |
+
+Always pick the first order and make the sink idempotent with a natural key (\`order_id\`, or \`(topic, partition, offset)\` for raw events). Duplicates are loud and fixable; loss is neither.
+
+### Worked Failure Trace: A Retry After a Partial Write
+
+Airflow runs \`load_revenue\` for \`2026-09-23\`. The task inserts 40 of 100 batches, the worker is OOM-killed, and Airflow retries it 5 minutes later.
+
+- **Plain \`INSERT\`:** the retry appends all 100 batches. 40 batches are now in the table twice and revenue is overstated by roughly 40%. Nobody is paged because no task failed on the retry.
+- **\`DELETE\` then \`INSERT\` in two autocommitted statements:** if the crash lands between them, the day has *zero* rows and the executive dashboard shows $0 until someone notices.
+- **One transaction (\`BEGIN; DELETE ...; INSERT ...; COMMIT;\`) or a partition swap:** the crash rolls back, readers see the previous full day, and the retry produces the same final state as a first run. This is the property you test with the "run it twice" assertion below.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m1-l3-q0',
+              prompt:
+                'A retried Airflow task loads `fct_daily_revenue` with `INSERT ... ON CONFLICT (order_date, channel) DO UPDATE SET revenue = fct_daily_revenue.revenue + EXCLUDED.revenue`. The first run succeeds; the task is then retried by mistake. What is the state after the retry?',
+              options: [
+                'Identical to after the first run, because the unique key prevents duplicate rows',
+                'Revenue for that day is exactly doubled, because the update accumulates instead of replacing the value',
+                'The retry fails with a cardinality-violation error',
+                'The row is deleted and re-created, so the value matches the first run',
+              ],
+              answer: 1,
+              explanation:
+                'The unique key stops duplicate *rows*, but the `DO UPDATE` expression adds `EXCLUDED.revenue` to the stored value, so each retry increases it again. An idempotent upsert sets the value from the recomputed source (`SET revenue = EXCLUDED.revenue`). The cardinality-violation error only happens when one *statement* proposes the same key twice, which is a different bug.',
+              tags: ['pipeline-idempotency', 'upsert'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `---
 
 ## Deterministic Backfills: Never Trust \`NOW()\`
 
@@ -797,24 +903,23 @@ When ShopStream discovered EU VAT rounding needed a fix across 60 days of orders
 2. They created an Iceberg **audit branch** (\`backfill_vat_2026q3\`), ran the patched dbt incremental model with \`--max-active-runs 3\`, and executed automated reconciliation queries verifying that order counts matched 100% while total VAT delta matched Finance's expected spreadsheet to the penny.
 3. They atomically fast-forwarded the \`main\` branch pointer so Looker dashboards updated cleanly in one second with zero half-backfilled state visible to analysts.
 
----
+### The Incremental-Model Trap: A Watermark Predicate Cannot Backfill
 
-## Six Production Failure Modes & How to Defend Against Them
+Many incremental dbt or SQL models are written as "only process rows newer than what is already in the target":
 
-| Failure Mode | What Breaks in Reality | Production Defense |
-| :--- | :--- | :--- |
-| **Poison Pill Record** | One malformed UTF-8 or corrupt JSON message causes a Kafka consumer to crash in an infinite retry loop, stalling the whole partition. | Strict per-record try/validate; route bad records with error metadata to a **Dead-Letter Queue (DLQ)** and alert when DLQ rate > threshold. |
-| **Upstream Schema Drift** | An app team renames \`price\` to \`unit_price_cents\` or nests \`address\` as JSON without warning. | Schema Registry (\`BACKWARD\` compatibility), Pydantic/Soda ingestion contracts, explicit column lists (never \`SELECT *\`). |
-| **Consumer Lag & Backpressure** | A Black Friday 5x spike or downstream warehouse slowdown makes stream lag climb faster than workers drain it. | Scale consumers up to partition count, decouple ingestion from heavy transforms (land raw to Iceberg first), configure lag-burn-rate alerts. |
-| **Single Point of Failure (SPOF)** | One unmanaged cron VM, single-AZ database, or hardcoded personal API token takes down all analytics. | Multi-AZ orchestrator/brokers, service accounts with rotated secrets, declarative Terraform IaC so infrastructure rebuilds cleanly. |
-| **Partial / Non-Atomic Writes** | Job writes 40 of 100 Parquet files then gets OOM-killed; readers scan partial data and report 60% drop in revenue. | Iceberg/Delta ACID commits or transactional staging-swap (WAP); never write directly into live query directories without atomic commit. |
-| **Hot Partition / Key Skew** | \`user_id = NULL\` or one giant enterprise tenant holds 40% of all rows, stranding 1 Spark executor for 4 hours. | Filter nulls before joins, enable Spark AQE skew-join optimization, apply key salting for skewed aggregations, pick high-cardinality Kafka keys. |`,
-        },
-        {
-          type: 'callout',
-          tone: 'tip',
-          title: 'Pro Tip: Always Prove Idempotency by Running Your Load Twice in Tests',
-          md: `The fastest way to catch subtle non-idempotent bugs before production is a 5-line \`pytest\` integration test: execute your pipeline function **twice in a row** on the exact same fixture partition and assert \`row_count_after_run_1 == row_count_after_run_2\` and \`sum_amount_run_1 == sum_amount_run_2\`.`,
+\`\`\`sql
+-- Fine for the nightly run, useless for a backfill
+WHERE updated_at > (SELECT MAX(updated_at) FROM {{ this }})
+\`\`\`
+
+During a backfill that predicate returns **zero rows**, because the target already contains the newest timestamp. The job exits green, and nothing was reprocessed. dbt's own answer is a full refresh (or a lookback window, or run-time variables for the interval); the pattern generalises: **a backfill needs an interval you pass in, not a high-water mark the target holds**. Also remember that \`MAX(updated_at)\` skips rows that arrive late with an older timestamp, which is why mature models re-read a lookback window (for example the last 3 days) and rely on an idempotent merge to absorb the overlap.
+
+### A Backfill Rewrites History That Other Systems Already Consumed
+
+Fixing 60 days of VAT changes numbers that Finance exported, that a forecasting model trained on, and that an executive quoted on Monday. Before you publish:
+- **Announce the restatement** with the interval, the reason and the expected delta (for example "+0.4% VAT for 2026-07-24 to 2026-09-22") so nobody files a bug about "changed numbers".
+- **Keep a rollback.** With Iceberg or Delta time travel, note the snapshot id of \`main\` before the fast-forward; if the audit missed something, rolling back is one command rather than a second backfill.
+- **Re-trigger dependents.** Downstream tables built from the corrected days (weekly rollups, ML feature tables) have to be rebuilt for the same interval, or the warehouse now disagrees with itself.`,
         },
         {
           type: 'quiz',
@@ -835,6 +940,30 @@ When ShopStream discovered EU VAT rounding needed a fix across 60 days of orders
                 'Using wall-clock `CURRENT_TIMESTAMP` makes the extraction window shift every time you retry, so Tuesday data is missed while Wednesday hours overlap. Without an atomic partition overwrite or `ON CONFLICT` upsert, overlapping rows are duplicated.',
               tags: ['pipeline-idempotency', 'backfills'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Six Production Failure Modes & How to Defend Against Them
+
+| Failure Mode | What Breaks in Reality | Production Defense |
+| :--- | :--- | :--- |
+| **Poison Pill Record** | One malformed UTF-8 or corrupt JSON message causes a Kafka consumer to crash in an infinite retry loop, stalling the whole partition. | Strict per-record try/validate; route bad records with error metadata to a **Dead-Letter Queue (DLQ)** and alert when DLQ rate > threshold. |
+| **Upstream Schema Drift** | An app team renames \`price\` to \`unit_price_cents\` or nests \`address\` as JSON without warning. | Schema Registry (\`BACKWARD\` compatibility), Pydantic/Soda ingestion contracts, explicit column lists (never \`SELECT *\`). |
+| **Consumer Lag & Backpressure** | A Black Friday 5x spike or downstream warehouse slowdown makes stream lag climb faster than workers drain it. | Scale consumers up to partition count, decouple ingestion from heavy transforms (land raw to Iceberg first), configure lag-burn-rate alerts. |
+| **Single Point of Failure (SPOF)** | One unmanaged cron VM, single-AZ database, or hardcoded personal API token takes down all analytics. | Multi-AZ orchestrator/brokers, service accounts with rotated secrets, declarative Terraform IaC so infrastructure rebuilds cleanly. |
+| **Partial / Non-Atomic Writes** | Job writes 40 of 100 Parquet files then gets OOM-killed; readers scan partial data and report 60% drop in revenue. | Iceberg/Delta ACID commits or transactional staging-swap (WAP); never write directly into live query directories without atomic commit. |
+| **Hot Partition / Key Skew** | \`user_id = NULL\` or one giant enterprise tenant holds 40% of all rows, stranding 1 Spark executor for 4 hours. | Filter nulls before joins, enable Spark AQE skew-join optimization, apply key salting for skewed aggregations, pick high-cardinality Kafka keys. |`,
+        },
+        {
+          type: 'callout',
+          tone: 'tip',
+          title: 'Pro Tip: Always Prove Idempotency by Running Your Load Twice in Tests',
+          md: `The fastest way to catch subtle non-idempotent bugs before production is a 5-line \`pytest\` integration test: execute your pipeline function **twice in a row** on the exact same fixture partition and assert \`row_count_after_run_1 == row_count_after_run_2\` and \`sum_amount_run_1 == sum_amount_run_2\`.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'mcq',
               id: 'p9-m1-l3-q2',
@@ -1076,8 +1205,13 @@ assert len(res["dlq"]) == 1`,
         'Writing non-atomic DELETE followed by INSERT without a transaction, leaving dashboards empty if the job crashes mid-run.',
         'Using `CURRENT_DATE` or `datetime.now()` inside pipeline transforms instead of parameterized logical dates, making backfills impossible.',
         'Catching exceptions and silently dropping malformed records with `continue` instead of writing them to an observable DLQ.',
+        'Writing `DO UPDATE SET total = target.total + EXCLUDED.total`: the unique key prevents duplicate rows, but every retry adds the amount again.',
       ],
       troubleshooting: [
+        {
+          problem: 'An incremental model "backfilled" 60 days, finished green, and changed nothing.',
+          fix: 'Its filter is a high-water mark on the target (`WHERE updated_at > (SELECT MAX(updated_at) FROM target)`), which returns zero rows for old dates. Pass an explicit interval, use a full refresh for the range, or add a lookback window.',
+        },
         {
           problem: 'Backfill jobs starve live daily production pipelines.',
           fix: 'Throttle backfill parallelism using Airflow pools / `max_active_runs`, and route historical replays to a separate compute warehouse.',
@@ -1100,8 +1234,18 @@ assert len(res["dlq"]) == 1`,
         },
         {
           title: 'Apache Iceberg — Branching and Tagging (Write-Audit-Publish)',
-          url: 'https://iceberg.apache.org/docs/latest/',
+          url: 'https://iceberg.apache.org/docs/latest/branching/',
           publisher: 'Apache Software Foundation',
+        },
+        {
+          title: 'Apache Kafka Documentation — Message Delivery Semantics',
+          url: 'https://kafka.apache.org/documentation/#semantics',
+          publisher: 'Apache Software Foundation',
+        },
+        {
+          title: 'dbt Documentation — Incremental Models',
+          url: 'https://docs.getdbt.com/docs/build/incremental-models',
+          publisher: 'dbt Labs',
         },
       ],
     },
@@ -1200,11 +1344,32 @@ flowchart LR
     Kafka --> Anomaly["Stream Anomaly Detector\n(Moving Avg + Clock-Skew Filter)"]
     Anomaly -- "<5s Live Alert" --> TSDB["TimescaleDB (7d Hot)\n-> Grafana + PagerDuty"]
     Kafka -- "All Readings + Offline Bursts" --> Cold["Apache Iceberg on S3\n(5yr Predictive Maintenance)"]
-\`\`\`
-
----
-
-## Case Study 4: CDC to Warehouse & Double-Entry Financial Ledger
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m1-l4-q1',
+              prompt:
+                'In the IoT Telemetry case study, a remote truck loses cellular service for 8 hours and reconnects, flushing 2,880 historical temperature readings (including a brief spike 6 hours ago). How should your architecture handle this reconnect burst?',
+              options: [
+                'Drop all readings older than 5 minutes so they never enter storage',
+                'Fire urgent PagerDuty overheat alerts for the 6-hour-old spike while storing everything in Redis',
+                'Exclude events older than the alerting watermark from triggering stale live alarms, while still writing the full burst into the cold Iceberg archive for maintenance analytics',
+                'Overwrite every device_ts with CURRENT_TIMESTAMP at the gateway',
+              ],
+              answer: 2,
+              explanation:
+                'Live alerting needs bounded event-time watermarks so operators are not paged for resolved 6-hour-old events, whereas predictive maintenance needs complete historical telemetry in the cold Iceberg archive. Overwriting `device_ts` destroys physical event timelines.',
+              tags: ['system-design-iot', 'streaming-watermarks'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Case Study 4: CDC to Warehouse & Double-Entry Financial Ledger
 
 **Prompt:** *"Architect a banking ledger analytics pipeline from a core OLTP PostgreSQL database. Regulatory audits require exact penny accuracy, immutable history, and point-in-time balance reconstruction."*
 
@@ -1221,11 +1386,32 @@ flowchart LR
     Ice --> Reconcile{"Automated Audit Gate\nSUM(Debit) - SUM(Credit) = 0?"}
     Reconcile -- "Mismatch!" --> Halt["Block Publish + Page Finance Eng"]
     Reconcile -- "Exact Zero" --> Gold["Gold Regulatory Reports\n+ Time-Travel Audit Views"]
-\`\`\`
-
----
-
-## Interview Curveball Playbook: Defending Your Architecture Under Pressure
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m1-l4-q2',
+              prompt:
+                'Why does the Financial Ledger case study capture changes via **Debezium reading PostgreSQL WAL (CDC)** instead of running an hourly `SELECT * FROM ledger WHERE updated_at > last_run` query?',
+              options: [
+                'PostgreSQL does not support indexes on timestamp columns',
+                'WAL-based CDC captures every committed change in exact order (including deletes and multiple intra-hour updates) without imposing heavy analytical scan load on the OLTP database',
+                'Debezium automatically converts FLOAT columns into exact DECIMAL math',
+                'SQL queries cannot filter by timestamps across timezones',
+              ],
+              answer: 1,
+              explanation:
+                'Timestamp polling misses hard deletes, misses intermediate state changes between polls, breaks if clocks skew or rows commit out of timestamp order, and adds read load to production OLTP tables. WAL logical replication streams committed changes reliably with minimal OLTP overhead.',
+              tags: ['system-design-cdc', 'financial-ledger'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Interview Curveball Playbook: Defending Your Architecture Under Pressure
 
 The difference between a **Lean Hire** and a **Strong Hire** happens in the final 10 minutes when the interviewer stress-tests your diagram with four predictable curveballs:
 
@@ -1268,43 +1454,6 @@ The difference between a **Lean Hire** and a **Strong Hire** happens in the fina
           tone: 'warning',
           title: 'Handling Interview Curveballs Calmly',
           md: `Interviewers intentionally inject mid-session curveballs: *"What if Black Friday traffic jumps 10x?"* or *"Cut your monthly cloud bill in half."* Never panic or erase your diagram. Point directly to the affected component: **for 10x traffic**, identify the first bottleneck (usually Kafka partition count or warehouse write concurrency) and explain pre-scaling/sharding; **for 50% cost cut**, target the two biggest line items — **hot compute sizing** (relaxing sub-minute SLA to 15-min micro-batch) and **storage tiering** (S3 Intelligent-Tiering/Glacier + compaction).`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m1-l4-q1',
-              prompt:
-                'In the IoT Telemetry case study, a remote truck loses cellular service for 8 hours and reconnects, flushing 2,880 historical temperature readings (including a brief spike 6 hours ago). How should your architecture handle this reconnect burst?',
-              options: [
-                'Drop all readings older than 5 minutes so they never enter storage',
-                'Fire urgent PagerDuty overheat alerts for the 6-hour-old spike while storing everything in Redis',
-                'Exclude events older than the alerting watermark from triggering stale live alarms, while still writing the full burst into the cold Iceberg archive for maintenance analytics',
-                'Overwrite every device_ts with CURRENT_TIMESTAMP at the gateway',
-              ],
-              answer: 2,
-              explanation:
-                'Live alerting needs bounded event-time watermarks so operators are not paged for resolved 6-hour-old events, whereas predictive maintenance needs complete historical telemetry in the cold Iceberg archive. Overwriting `device_ts` destroys physical event timelines.',
-              tags: ['system-design-iot', 'streaming-watermarks'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p9-m1-l4-q2',
-              prompt:
-                'Why does the Financial Ledger case study capture changes via **Debezium reading PostgreSQL WAL (CDC)** instead of running an hourly `SELECT * FROM ledger WHERE updated_at > last_run` query?',
-              options: [
-                'PostgreSQL does not support indexes on timestamp columns',
-                'WAL-based CDC captures every committed change in exact order (including deletes and multiple intra-hour updates) without imposing heavy analytical scan load on the OLTP database',
-                'Debezium automatically converts FLOAT columns into exact DECIMAL math',
-                'SQL queries cannot filter by timestamps across timezones',
-              ],
-              answer: 1,
-              explanation:
-                'Timestamp polling misses hard deletes, misses intermediate state changes between polls, breaks if clocks skew or rows commit out of timestamp order, and adds read load to production OLTP tables. WAL logical replication streams committed changes reliably with minimal OLTP overhead.',
-              tags: ['system-design-cdc', 'financial-ledger'],
-            },
-          ],
         },
         {
           type: 'exercise',

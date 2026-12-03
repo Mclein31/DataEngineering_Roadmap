@@ -7,6 +7,31 @@ last_updated: 2026-12-03
 
 # 📜 Data Engineering Roadmap — Changelog
 
+## [2.1.0] - 2026-12-03 — Academy follow-up round (`academy/`)
+Worked through the open items in `TODO.md` ("Academy: open items"); committed 2026-12-03. The vault is unchanged. The 2.0.0 counts below are superseded by these.
+### Added
+- **Curriculum growth**: now **9 phases, 40 modules, 153 lessons** (was 149), **1,396 questions** (704 inline, 494 module quiz, 198 exam), **335 curriculum exercises** (274 in lessons, 35 module assignments, 26 exam) plus 18 project autogrades = **353 graded items** (175 SQL, 151 Python, 27 CLI). Lesson tiers: 115 `browser`, 17 `local`, 14 `container`, 7 `cloud`. About 239,000 words of teaching text (text and callout blocks; the earlier "about 201,000" used a different count). No lesson is under 1,200 words; 65 are between 1,200 and 1,500 (depth over padding).
+- **Phase 4 audit** (`academy/research/AUDIT_P4.md`): three new lessons (Phase 4 is now 16); 85 of 86 links return 200, the other is a placeholder. All nine phases now have an audit.
+- **New lessons and coverage**: P7 "Airflow vs other orchestrators" (`p7/m2-l4-orchestrators.ts`); graded Polars and DuckDB exercises in P2; a graded retention-cohort SQL exercise in P3 (`p3-ex-retention-cohorts`); P5 event-time and watermarks lesson deepened; a Flink-vs-Spark decision section in P8.
+- **Lesson depth**: P1, P2 (11 lessons), P3, P4, P5, P7 and P9 deepened. P2 and P7 exams extended for their new lessons; P8 module quizzes and exam now cover the three new P8 lessons.
+- **Pydantic v2 and `asyncio` exercises are now graded.** The Python engine rewrites a module-level `asyncio.run(...)` to `await` (`src/engines/python/asyncRewrite.ts`); capability table in `academy/docs/PYTHON_ENGINE.md`.
+- **`npm run validate:pyodide`** (`scripts/validate-pyodide.ts`, Node plus `pyodide@0.27.2` as a devDependency, cache in `academy/.pyodide-cache`, gitignored): grades every Python item on the app's real runtime. 151 of 151 pass in about 12 s.
+- **`npm run test:e2e`** (Playwright, Chromium, run against the production build served by `vite preview`; `academy/e2e/`): 11 of 11 pass in about 40–55 s. Covers SQL timeout and recovery, the 3-session LRU notice, the IndexedDB playground across a reload, a Pyodide run and its timeout, the CLI, and an offline reload.
+- **Offline priming** (`src/pwa/offline.ts`, `OfflinePanel.tsx`; Profile → Settings → Offline use → Make available offline): shows the plan and sizes, downloads about 53 MB (about 210 MB stored), and verifies 157 files in Cache Storage. Checked with the network off: a pandas exercise ran and graded, a Mermaid diagram rendered and SQL ran.
+- **`academy/research/STORAGE_STATUS.md`**: dated record of the MinIO status check and the RustFS choice.
+### Changed
+- **MinIO replaced by RustFS 1.0.7 everywhere** (`rustfs/rustfs:1.0.7`, amd64 and arm64, Apache-2.0): every lesson, project and doc now uses one local S3. MinIO appears only as a dated status note in P6 and P4. Re-verified: the `minio/minio` GitHub repo is archived and has no Docker Hub images (source only). The vault still says MinIO.
+- **Airflow pins aligned to 3.4.0** (`apache/airflow:3.4.0-python3.12`). `estimatedHours`: P7 45 → 48, P8 36 → 40 (arithmetic in `AUDIT_P5_P8.md`).
+- All bundled quizzes split into interleaved blocks: Phase 9, `p2-modules-envs-typing`, `p2-csv-json`, `p3-postgres-local-admin` and `p8-m3-l2-rbac-abac-rls-masking`. No bundled quiz is left app-wide.
+- **Content chunk measured, not split.** With 4x CPU throttle the single chunk costs about 106 ms of main-thread compile and evaluate and about 12 MB of heap, under the 300 ms / 20 MB bar. Method, numbers and revisit triggers are in `academy/docs/ARCHITECTURE.md` ("Performance"); see [[DECISIONS]].
+- Brain: `PROJECT_CONTEXT.md` (counts, validation, how to run), `ARCHITECTURE.md` (section 5), `DECISIONS.md` (five new entries), `TODO.md` (open list rewritten), `NOTES.md`, `FLOW.json`; `_BRAIN/PROJECT_STATUS.md` and `PROJECT_INDEX.md` updated.
+### Verified (2026-12-03)
+- `npm run validate:content`: 350 ok, 0 failed, 3 skipped of 353. The skipped three (pydantic, polars, duckdb exercises) need packages the host CPython lacks; `validate:pyodide` covers them.
+- `npm run validate:pyodide`: 151 of 151 Python items. `npx vitest run`: 20 files, 299 tests. `npm run test:e2e`: 11 of 11. `npx tsc -b` clean. The nine Phase 9 SQL exercises that were first validated on stand-in seeds now pass on the real dataset registry (21 of 21 in that set).
+- `vite build`: entry chunk 104 KB gzip (budget 250 KB); content chunk 5.0 MB raw, 1.63 MB gzip.
+### Closed from `TODO.md`
+Python validated on Pyodide; Phase 9 stand-in seeds; no automated worker-layer browser test; content chunk split (decided against, with numbers); offline priming; lesson depth; Phase 9 and other bundled quizzes; P2/P7 exams; missing P7/P2/P3 coverage; Pydantic and asyncio read-only examples; P5/P8 audit follow-ups; Phase 4 audit; MinIO re-verification.
+
 ## [2.0.0] - 2026-12-03 — Data Engineering Academy (`academy/`)
 Brain updated 2026-12-03 from `academy/` as built and committed that day. The vault itself is unchanged.
 ### Added

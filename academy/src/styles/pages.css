@@ -257,6 +257,16 @@
 .profile-notes { list-style: none; margin: 0; padding: 0; }
 .profile-note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .profile-settings { max-width: 640px; }
+.offline-ready { display: flex; align-items: center; gap: var(--space-8); margin: 0; color: var(--ink); }
+.offline-ready svg { flex: none; color: var(--accent); }
+.offline-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.offline-table th { text-align: left; font-weight: 500; }
+.offline-table th, .offline-table td { padding: var(--space-6) var(--space-8) var(--space-6) 0; border-bottom: 1px solid var(--line-soft); }
+.offline-table td { text-align: right; white-space: nowrap; padding-right: 0; padding-left: var(--space-12); }
+.offline-table tfoot th, .offline-table tfoot td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--line); }
+.offline-current { min-height: 1.4em; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offline-failures { margin: 0; padding-left: var(--space-16); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.offline-panel .field-hint svg, .offline-panel .field-error svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: var(--space-4); }
 @media (max-width: 560px) { .profile-item { flex-wrap: wrap; } }
 
 

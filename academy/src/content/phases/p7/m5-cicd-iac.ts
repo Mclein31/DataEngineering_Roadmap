@@ -14,7 +14,7 @@ export const m5CicdIac: Module = {
     'Describe a git workflow suited to data projects and keep secrets and data out of the repository.',
     'Read and validate a GitHub Actions workflow that lints, tests and builds a data project.',
     'Separate dev / staging / prod environments with configuration rather than code changes.',
-    'Explain Terraform providers, resources, state, plan/apply, variables, modules and remote state, and practise against LocalStack/MinIO.',
+    'Explain Terraform providers, resources, state, plan/apply, variables, modules and remote state, and practise against LocalStack.',
   ],
   lessons: [
     /* ================================================================ */
@@ -458,7 +458,7 @@ Terraform (and its open-source fork OpenTofu) is **declarative**: you describe t
 terraform {
   required_version = ">= 1.6"
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 5.0" }
+    aws = { source = "hashicorp/aws", version = "~> 6.0" }   # 6.x is current (registry, Dec 2026)
   }
 }
 
@@ -522,20 +522,20 @@ flowchart LR
 
 ## State: the part that bites
 
-Terraform compares your files with **state**, its record of what it created. Local state in \`terraform.tfstate\` is fine alone, but on a team it breaks: two people apply at once and corrupt it, and the file can contain secrets. The fix is **remote state** with **locking** (for example an S3 bucket plus a lock table, or Terraform Cloud/HCP). Rules:
+Terraform compares your files with **state**, its record of what it created. Local state in \`terraform.tfstate\` is fine alone, but on a team it breaks: two people apply at once and corrupt it, and the file can contain secrets. The fix is **remote state** with **locking** (for example an S3 bucket with \`use_lockfile = true\`, or HCP Terraform; the older DynamoDB lock table is deprecated, see below). Rules:
 
 - Never edit state by hand; use \`terraform state\` subcommands and \`terraform import\`.
 - Never commit state to git. Add \`*.tfstate*\` and \`.terraform/\` to \`.gitignore\`.
 - One state per environment (dev/staging/prod) limits the blast radius.
 
-## Zero-cost practice: LocalStack and MinIO
+## Zero-cost practice: LocalStack for infrastructure, RustFS for S3 data
 
-**LocalStack** (Docker image) emulates many AWS APIs on \`localhost:4566\`; **MinIO** emulates S3 only and is very light (note: since late 2025 the MinIO community project has been in maintenance mode and no longer publishes new pre-built images, so pin an image you already have or use an alternative S3-compatible store such as Garage or SeaweedFS; LocalStack remains the broader option). Point the provider \`endpoints\` at them as above and \`terraform apply\` costs nothing. Memory: LocalStack about 500 MB–1 GB for S3-only use; MinIO about 150 MB, so prefer MinIO on an 8 GB machine. See Module 1 for Docker/Colima setup.
+**LocalStack** (Docker image) emulates many AWS APIs on \`localhost:4566\`, which is what Terraform's AWS provider needs: after it creates a bucket it also reads back versioning, ACL, tagging and policy settings, and IAM, SQS or Glue resources call their own APIs. Point the provider \`endpoints\` at it as above and \`terraform apply\` costs nothing. Current LocalStack images need a free \`LOCALSTACK_AUTH_TOKEN\`, and idle at roughly 500 MB–1 GB with \`SERVICES=s3\`. **RustFS** (Apache-2.0, pinned \`rustfs/rustfs:1.0.7\`, about 30 MB idle) is the academy's light S3-only store for data clients such as boto3, DuckDB and Spark; we verified it with those clients, not with Terraform's AWS provider, so use LocalStack for IaC practice. MinIO's community edition is archived and no longer used here (details in Phase 6, Module 1). See Module 1 of this phase for Docker/Colima setup.
 
 \`\`\`bash
 # macOS (Apple Silicon): brew install terraform   (or: brew install opentofu)
 # Ubuntu/Debian: use the HashiCorp apt repository, or install OpenTofu from its docs
-docker run -d --name localstack -p 4566:4566 -e SERVICES=s3 localstack/localstack
+docker run -d --name localstack -p 4566:4566 -e SERVICES=s3 -e LOCALSTACK_AUTH_TOKEN="$LOCALSTACK_AUTH_TOKEN" localstack/localstack
 terraform init && terraform apply -auto-approve
 docker exec localstack awslocal s3 ls 2>/dev/null || true
 terraform destroy -auto-approve && docker rm -f localstack   # teardown
@@ -711,7 +711,7 @@ Combine the two halves of this module: on every pull request a workflow runs \`t
 
 ## Costs and safety checklist
 
-- Practise on LocalStack/MinIO first; only then a free-tier account.
+- Practise on LocalStack first; only then a free-tier account.
 - On a real account: set a **budget alert**, tag everything, and run \`terraform destroy\` when a lab ends.
 - Use \`prevent_destroy = true\` in a resource \`lifecycle\` block for stateful resources (databases, buckets with data).
 - Review every plan. Never run \`apply -auto-approve\` against production by hand.
@@ -740,7 +740,7 @@ Combine the two halves of this module: on every pull request a workflow runs \`t
         { title: 'Terraform — State', url: 'https://developer.hashicorp.com/terraform/language/state', publisher: 'HashiCorp' },
         { title: 'OpenTofu documentation', url: 'https://opentofu.org/docs/', publisher: 'Linux Foundation' },
         { title: 'LocalStack documentation', url: 'https://docs.localstack.cloud/', publisher: 'LocalStack' },
-        { title: 'MinIO (community project)', url: 'https://github.com/minio/minio', publisher: 'MinIO' },
+        { title: 'RustFS releases and S3 compatibility matrix', url: 'https://github.com/rustfs/rustfs', publisher: 'RustFS' },
       ],
     },
   ],
@@ -829,12 +829,12 @@ Combine the two halves of this module: on every pull request a workflow runs \`t
       prompt: 'How do you practise Terraform on AWS services with no cost and no account?',
       options: [
         'It is impossible',
-        'Point the provider endpoints at LocalStack (or MinIO for S3) running in Docker',
+        'Point the provider endpoints at LocalStack running in Docker',
         'Use the production account with a small budget',
         'Use terraform destroy repeatedly',
       ],
       answer: 1,
-      explanation: 'LocalStack/MinIO emulate the AWS APIs locally; only the provider endpoints and dummy credentials change.',
+      explanation: 'LocalStack emulates the AWS APIs locally; only the provider endpoints and dummy credentials change.',
       tags: ['terraform-basics', 'localstack'],
     },
     {
@@ -865,12 +865,12 @@ Combine the two halves of this module: on every pull request a workflow runs \`t
     md: md`
 Add automation to the pipeline you built in Modules 1–4 (this completes the \`dockerized-processing\` and \`airflow-etl\` projects).
 
-**Setup:** a free GitHub account; Terraform or OpenTofu installed (macOS: \`brew install terraform\`; Ubuntu: official apt repo). Practice infrastructure runs on MinIO (~150 MB RAM) or LocalStack (~1 GB), so an 8 GB laptop is fine. Cost: zero.
+**Setup:** a free GitHub account; Terraform or OpenTofu installed (macOS: \`brew install terraform\`; Ubuntu: official apt repo). Practice infrastructure runs on LocalStack (about 0.5–1 GB RAM), so an 8 GB laptop is fine. Cost: zero.
 
 **Tasks**
 1. Create a workflow \`.github/workflows/ci.yml\` that runs on pull requests: \`ruff check\`, \`pytest\`, and \`dbt build --target ci\` against a \`postgres:17-alpine\` service. Pin all actions and set \`timeout-minutes\`.
 2. Add a \`.gitignore\` (secrets, data, \`target/\`, \`.venv/\`, \`*.tfstate*\`) and a \`.env.example\`. Run \`git log -p\` and prove no secret was committed.
-3. Write Terraform for an S3 bucket \`shopflow-raw-\${var.environment}\` with versioning and a \`dev.tfvars\` / \`prod.tfvars\`, pointed at LocalStack or MinIO. Run \`plan\`, read it aloud, then \`apply\`.
+3. Write Terraform for an S3 bucket \`shopflow-raw-\${var.environment}\` with versioning and a \`dev.tfvars\` / \`prod.tfvars\`, pointed at LocalStack. Run \`plan\`, read it aloud, then \`apply\`.
 4. Change the bucket name variable and run \`plan\` again: identify the *replace* line and explain why it forces replacement.
 5. Run \`terraform destroy\` and stop the emulator container.
 

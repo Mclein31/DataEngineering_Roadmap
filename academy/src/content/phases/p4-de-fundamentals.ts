@@ -8,6 +8,48 @@ import m4 from './p4/m4-modeling-quality';
 const examQuestions: Question[] = [
   {
     kind: 'mcq',
+    id: 'p4-x-accumulating',
+    prompt: 'Operations wants to know how many days orders take from payment to delivery and where they get stuck. Which fact table design fits best?',
+    options: [
+      'A transaction fact with one row per order line',
+      'An accumulating snapshot with one row per order, a date column per milestone and lag facts',
+      'A periodic snapshot with one row per customer per day',
+      'A factless fact of customer logins',
+    ],
+    answer: 1,
+    explanation: 'A process with a start, standard steps and an end is modeled by an accumulating snapshot, whose row is recomputed as each milestone happens.',
+    tags: ['fact-table-types', 'accumulating-snapshot'],
+  },
+  {
+    kind: 'mcq',
+    id: 'p4-x-backfill-window',
+    prompt: 'You backfill 2-4 March after a bug fix. One day in that window should now have no rows at all. Which approach handles it?',
+    options: [
+      'Upsert the recomputed rows only',
+      'Delete the window, insert the recomputed rows, in one transaction, leaving other dates untouched',
+      'Rebuild the entire table from scratch',
+      'Append the recomputed rows to the existing ones',
+    ],
+    answer: 1,
+    explanation: 'An upsert cannot remove a row that should no longer exist, a full rebuild changes days outside the window, and appending duplicates. Replacing the window is idempotent and scoped.',
+    tags: ['backfill', 'idempotency'],
+  },
+  {
+    kind: 'mcq',
+    id: 'p4-x-single-node',
+    prompt: 'A 120 GB (stored, Parquet) table is queried by 3 analysts on a 16 GB laptop with an SSD, and most queries read 4 columns and filter on the sort column. What is the sensible first step?',
+    options: [
+      'Provision a Spark cluster',
+      'Try DuckDB on the Parquet files with a memory limit and threads set, and measure bytes scanned and spilling with EXPLAIN ANALYZE',
+      'Convert everything to CSV',
+      'Load it into a streaming platform',
+    ],
+    answer: 1,
+    explanation: 'Column pruning and row-group skipping may reduce the bytes read dramatically, and DuckDB spills when needed. Move to a cluster only when measurements (working set, concurrency, latency) show a single node is not enough.',
+    tags: ['right-sizing', 'duckdb'],
+  },
+  {
+    kind: 'mcq',
     id: 'p4-x-lifecycle-order',
     prompt: 'Which lists the data engineering lifecycle stages in the correct order?',
     options: [
@@ -429,7 +471,7 @@ const phase: Phase = {
   description: md`
 Phase 4 turns your Python and SQL skills into **data engineering**. You will learn what the job actually is and the lifecycle every pipeline follows, then build the core skill: **ingesting data** from databases, APIs, files and events — full and incremental loads, change data capture, idempotency, ETL vs ELT, validation and dead-letter handling.
 
-Next you will learn how data is **stored**: CSV, JSON, Avro and Parquet, compression and file sizing, and how warehouses, lakes and lakehouses differ. Finally you will learn to **model and trust** data: dimensional modeling, slowly changing dimensions, medallion layers, data quality tests and data contracts.
+Next you will learn how data is **stored**: CSV, JSON, Avro and Parquet, compression and file sizing, how warehouses, lakes and lakehouses differ, and how far one machine with DuckDB can take you before you need a cluster. Finally you will learn to **model and trust** data: dimensional modeling and fact table types, slowly changing dimensions, Data Vault and one-big-table alternatives, medallion layers, data quality monitoring and data contracts.
 
 Everything runs in the browser (PostgreSQL via PGlite and Python via Pyodide), using one running example: **PineCart**, a small e-commerce company.
 `,
@@ -437,12 +479,13 @@ Everything runs in the browser (PostgreSQL via PGlite and Python via Pyodide), u
     'Describe the data engineering lifecycle and the roles around a data engineer',
     'Design batch ingestion with full or incremental loads, CDC concepts and idempotent steps',
     'Choose between ETL and ELT and build a small extract-transform-load pipeline with validation and a dead-letter path',
-    'Select file formats, compression and layouts, and compare warehouses, lakes and lakehouses',
-    'Model analytics data as star schemas with slowly changing dimensions and medallion layers',
+    'Select file formats, compression and layouts, compare warehouses, lakes and lakehouses, and size a workload for a single machine',
+    'Model analytics data as star schemas (transaction, snapshot and accumulating facts) with slowly changing dimensions, and weigh Data Vault and one-big-table designs',
+    'Organise pipelines into medallion layers and replay or backfill them safely',
     'Write data quality checks and data contract validators',
   ],
   prerequisites: ['p2-python', 'p3-sql-databases'],
-  estimatedHours: 45,
+  estimatedHours: 50,
   modules: [m1, m2, m3, m4],
   exam: { minutes: 75, passPercent: 70, questions: examQuestions, exercises: examExercises },
   requiredProjects: ['simple-etl', 'api-to-postgres', 'transformation-pipeline'],

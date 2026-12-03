@@ -3,6 +3,7 @@ import { md } from './md';
 import formats from './m3-l1-formats';
 import compression from './m3-l2-compression-sizing';
 import architectures from './m3-l3-storage-architectures';
+import singleNode from './m3-l4-single-node-duckdb';
 
 const avroSchemasJson = md`
 {
@@ -143,16 +144,45 @@ const module3: Module = {
   id: 'p4-m3-data-formats-and-storage',
   title: 'Data formats and storage',
   summary:
-    'Choosing file formats (CSV, JSON/JSONL, XML, Avro, Parquet, ORC), compression codecs and splittability, partitioning and small-file compaction, and comparing OLAP warehouses, data lakes and lakehouses.',
+    'Choosing file formats (CSV, JSON/JSONL, XML, Avro, Parquet, ORC), compression codecs and splittability, partitioning and small-file compaction, comparing OLAP warehouses, data lakes and lakehouses, and single-node analytics with DuckDB.',
   objectives: [
     'Choose the right file format for landing, streaming and analytical layers based on row vs columnar layout, schemas and I/O',
     'Explain Parquet internals (row groups, column chunks, pages, encodings, footer stats) and predicate pushdown',
     'Select compression codecs (Zstd, Snappy, Gzip, LZ4) with splittability in mind and prevent the small-files problem',
     'Compare OLTP vs OLAP and architect appropriately across cloud data warehouses, data lakes and Open Table Format lakehouses',
     'Verify Avro backward, forward and full schema-evolution compatibility programmatically',
+    'Query Parquet locally with DuckDB under memory, thread and spill limits, and size a workload to decide when to scale out',
   ],
-  lessons: [formats, compression, architectures],
+  lessons: [formats, compression, architectures, singleNode],
   quiz: [
+    {
+      kind: 'mcq',
+      id: 'p4-m3q-single-node-signal',
+      prompt: 'Which is the best measurable reason to move a workload from DuckDB on one laptop to a distributed engine or scale-out warehouse?',
+      options: [
+        'The table has more than a hundred million rows',
+        'The working set exceeds memory plus spill capacity, or many users query at once and queue behind each other',
+        'The files are stored as Parquet',
+        'The team likes clusters',
+      ],
+      answer: 1,
+      explanation: 'Row count alone says little. Bytes scanned after pruning, spill capacity and concurrency are what a single node runs out of.',
+      tags: ['right-sizing', 'single-node'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p4-m3q-schema-rename',
+      prompt: 'A column is renamed in new Parquet files written to the same folder as old files. A query that selects the new name sees…',
+      options: [
+        'The right values for every file',
+        'NULLs for the old files, with no error, because plain Parquet files are matched by column name',
+        'An automatic conversion of old values',
+        'A guaranteed error',
+      ],
+      answer: 1,
+      explanation: 'Name-matched formats fill missing columns with NULL. Tables that track columns by ID (Iceberg) or an expand-and-contract migration avoid the silent gap.',
+      tags: ['schema-evolution', 'parquet'],
+    },
     {
       kind: 'mcq',
       id: 'p4-m3q-columnar-compression',

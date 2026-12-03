@@ -61,11 +61,26 @@ Three CPU concepts show up constantly in data engineering:
 
 - **Clock Speed (GHz):** How many cycles per second a single core ticks. A 3.5 GHz core ticks 3.5 billion times per second—one clock cycle is roughly **0.3 nanoseconds (ns)**.
 - **Multi-Core Processors:** Modern laptops (like an Apple Silicon M-series MacBook or a Ryzen Linux laptop) pack multiple independent cores on one chip. One core can parse file A while another compresses file B.
-- **SIMD (Single Instruction, Multiple Data):** Special wide CPU registers can apply the *same* operation—such as adding tax to eight 64-bit numbers—in a **single** instruction. Modern analytical engines (DuckDB, Polars, Apache Arrow, NumPy) store numbers contiguously so the CPU can run SIMD instructions across whole batches at once. This is called **vectorized execution**.
-
----
-
-## The Memory Hierarchy: Why Locality Is Everything
+- **SIMD (Single Instruction, Multiple Data):** Special wide CPU registers can apply the *same* operation—such as adding tax to eight 64-bit numbers—in a **single** instruction. Modern analytical engines (DuckDB, Polars, Apache Arrow, NumPy) store numbers contiguously so the CPU can run SIMD instructions across whole batches at once. This is called **vectorized execution**.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p1-m1-l1-q2',
+              prompt:
+                'When a CPU core applies a single arithmetic instruction to multiple contiguous values packed into a wide register at once, this hardware capability is called ___ (four-letter acronym).',
+              answers: [['SIMD']],
+              explanation:
+                'SIMD stands for Single Instruction, Multiple Data. Engines like DuckDB, Polars, and NumPy lay out columns contiguously in memory so CPUs can process batches using SIMD vectorized instructions.',
+              tags: ['cpu-architecture', 'vectorization'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## The Memory Hierarchy: Why Locality Is Everything
 
 A CPU core can execute billions of instructions per second, yet fetching a single byte from main memory (RAM) takes hundreds of cycles—and fetching from an SSD or network takes **thousands to millions** of cycles. While waiting for data, the CPU sits completely idle (a **stall**).
 
@@ -124,16 +139,6 @@ Look at that bottom row: **one** round-trip over a cross-continent network takes
                 '50,000 sequential round-trips × 0.02 seconds = 1,000 seconds (~16.7 minutes) spent purely waiting on network latency! Batching into 50 requests drops the round-trip wait to 50 × 0.02 s = 1 second. RAM does not eliminate network round-trips for unbatched remote writes.',
               tags: ['memory-hierarchy', 'latency-math'],
             },
-            {
-              kind: 'fill',
-              id: 'p1-m1-l1-q2',
-              prompt:
-                'When a CPU core applies a single arithmetic instruction to multiple contiguous values packed into a wide register at once, this hardware capability is called ___ (four-letter acronym).',
-              answers: [['SIMD']],
-              explanation:
-                'SIMD stands for Single Instruction, Multiple Data. Engines like DuckDB, Polars, and NumPy lay out columns contiguously in memory so CPUs can process batches using SIMD vectorized instructions.',
-              tags: ['cpu-architecture', 'vectorization'],
-            },
           ],
         },
         {
@@ -145,9 +150,26 @@ When your pipeline reads or writes files on disk, the operating system and stora
 ### Sequential vs. Random I/O
 
 - **Sequential I/O** reads adjacent blocks one after another (Block 100, 101, 102, …). Both the SSD controller and the OS kernel notice the pattern and **prefetch** upcoming blocks ahead of time. A laptop NVMe SSD easily sustains **3,000–5,000 MB/s** sequentially.
-- **Random I/O** jumps to unpredictable block addresses all over the disk (Block 9182, Block 14, Block 77412). Prefetching fails, every jump incurs latency, and throughput drops dramatically—especially on spinning HDDs where a mechanical arm must physically move!
-
-### Why File Layout Matters: Row vs. Columnar Storage
+- **Random I/O** jumps to unpredictable block addresses all over the disk (Block 9182, Block 14, Block 77412). Prefetching fails, every jump incurs latency, and throughput drops dramatically—especially on spinning HDDs where a mechanical arm must physically move!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p1-m1-l1-q3',
+              prompt:
+                'Because NVMe SSDs have no spinning mechanical platters, reading 1 GB as 250,000 tiny random 4 KB files is just as fast as reading one contiguous 1 GB file sequentially.',
+              answer: false,
+              explanation:
+                'False! Even on NVMe SSDs, 250,000 separate tiny files trigger massive filesystem metadata lookups, system-call overhead, and break OS prefetching. Sequential reads of large contiguous files are still orders of magnitude faster—this is the famous "small files problem" in data lakes.',
+              tags: ['storage-io', 'sequential-vs-random'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Why File Layout Matters: Row vs. Columnar Storage
 
 Suppose Northstar Commerce's \`orders\` table has **40 columns** (customer email, shipping address, notes, timestamps, amounts) and **10 million rows**. An analyst runs a query that only needs **two columns**: \`country\` and \`order_total\`.
 
@@ -199,16 +221,6 @@ Notice how **four lines of arithmetic** immediately tell you whether a job needs
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'truefalse',
-              id: 'p1-m1-l1-q3',
-              prompt:
-                'Because NVMe SSDs have no spinning mechanical platters, reading 1 GB as 250,000 tiny random 4 KB files is just as fast as reading one contiguous 1 GB file sequentially.',
-              answer: false,
-              explanation:
-                'False! Even on NVMe SSDs, 250,000 separate tiny files trigger massive filesystem metadata lookups, system-call overhead, and break OS prefetching. Sequential reads of large contiguous files are still orders of magnitude faster—this is the famous "small files problem" in data lakes.',
-              tags: ['storage-io', 'sequential-vs-random'],
-            },
             {
               kind: 'mcq',
               id: 'p1-m1-l1-q4',
@@ -429,23 +441,7 @@ Here is what happens when your data pipeline allocates more memory than physical
 
 1. **Page Fault:** Your program accesses a virtual page not currently in physical RAM, so the kernel pauses the process briefly to map or load it.
 2. **Swapping / Thrashing:** When physical RAM fills up, the OS evicts "cold" pages to a reserved slice of disk called **swap space**. Because SSDs are ~500× slower than RAM, a pipeline that constantly reads swapped-out pages stalls completely—a meltdown called **thrashing**.
-3. **The OOM Killer (Linux & Containers):** When both RAM and swap (or a container's memory limit) run dry, the Linux kernel invokes the **Out-Of-Memory (OOM) Killer**. It picks the largest memory hog (almost always your data script!) and terminates it instantly with \`SIGKILL\` (signal \`9\`). Because Unix reports signal-killed exits as \`128 + signal_number\`, your orchestrator logs **\`exit code 137\`** (\`128 + 9\`).
-
-### File Descriptors: Everything Is a File
-
-In Unix (Linux and macOS), open files, terminal streams, pipes, and even network connections are all represented by small non-negative integers called **file descriptors (FDs)**:
-- \`0\` = standard input (\`stdin\`)
-- \`1\` = standard output (\`stdout\`)
-- \`2\` = standard error (\`stderr\`)
-- \`3, 4, 5, …\` = files and sockets your program opens.
-
-The kernel enforces a per-process cap on open FDs (check yours with \`ulimit -n\`, often 1,024 or 4,096). If an ingestion loop opens thousands of partition files or HTTP sockets without closing them (for example, skipping Python's \`with open(...) as f:\`), it exhausts the limit and crashes with \`Too many open files\`.`,
-        },
-        {
-          type: 'callout',
-          tone: 'warning',
-          title: 'Exit Code 137 Means OOM Killed — Not a Syntax Bug',
-          md: `Whenever Airflow, Docker, or GitHub Actions reports \`Command exited with status 137\` (or your terminal prints just \`Killed\`), **stop searching your code for typos**. Exit code \`137 = 128 + 9 (SIGKILL)\` almost always means the OS or container runtime killed your process for exceeding its memory limit. Check your dataset size, reduce batch size, or stream the data.`,
+3. **The OOM Killer (Linux & Containers):** When both RAM and swap (or a container's memory limit) run dry, the Linux kernel invokes the **Out-Of-Memory (OOM) Killer**. It picks the largest memory hog (almost always your data script!) and terminates it instantly with \`SIGKILL\` (signal \`9\`). Because Unix reports signal-killed exits as \`128 + signal_number\`, your orchestrator logs **\`exit code 137\`** (\`128 + 9\`).`,
         },
         {
           type: 'quiz',
@@ -466,6 +462,29 @@ The kernel enforces a per-process cap on open FDs (check yours with \`ulimit -n\
                 'Unix shells encode signal termination as `128 + signal`. Signal 9 is `SIGKILL`, which the Linux OOM Killer sends when a process or container exceeds its memory ceiling (`128 + 9 = 137`). Because `SIGKILL` terminates immediately at the kernel level, Python never gets a chance to print a traceback.',
               tags: ['os-memory', 'oom-killer'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### File Descriptors: Everything Is a File
+
+In Unix (Linux and macOS), open files, terminal streams, pipes, and even network connections are all represented by small non-negative integers called **file descriptors (FDs)**:
+- \`0\` = standard input (\`stdin\`)
+- \`1\` = standard output (\`stdout\`)
+- \`2\` = standard error (\`stderr\`)
+- \`3, 4, 5, …\` = files and sockets your program opens.
+
+The kernel enforces a per-process cap on open FDs (check yours with \`ulimit -n\`, often 1,024 or 4,096). If an ingestion loop opens thousands of partition files or HTTP sockets without closing them (for example, skipping Python's \`with open(...) as f:\`), it exhausts the limit and crashes with \`Too many open files\`.`,
+        },
+        {
+          type: 'callout',
+          tone: 'warning',
+          title: 'Exit Code 137 Means OOM Killed — Not a Syntax Bug',
+          md: `Whenever Airflow, Docker, or GitHub Actions reports \`Command exited with status 137\` (or your terminal prints just \`Killed\`), **stop searching your code for typos**. Exit code \`137 = 128 + 9 (SIGKILL)\` almost always means the OS or container runtime killed your process for exceeding its memory limit. Check your dataset size, reduce batch size, or stream the data.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'truefalse',
               id: 'p1-m1-l2-q2',
@@ -507,9 +526,32 @@ flowchart LR
 | **Memory** | Completely **isolated** virtual address space | **Shares** heap memory & file descriptors with sibling threads; own call stack |
 | **Crash Blast Radius** | If Process A crashes, Process B keeps running | If one thread corrupts shared memory or segfaults, the whole process dies |
 | **Startup & RAM Cost** | Heavier (copies/maps separate memory structures) | Lightweight (fast to spawn, minimal extra RAM) |
-| **Communication** | Needs explicit IPC (pipes, sockets, queues, files) | Direct shared variables—which risks **race conditions** without locks |
-
-### Concurrency vs. Parallelism (and Python's GIL Preview)
+| **Communication** | Needs explicit IPC (pipes, sockets, queues, files) | Direct shared variables—which risks **race conditions** without locks |`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m1-l2-q3',
+              prompt:
+                'How do threads inside the same process differ from separate OS processes?',
+              options: [
+                'Threads share the process’s heap memory and file descriptors, whereas separate processes have isolated virtual address spaces',
+                'Threads cannot run on Linux; they only exist on macOS',
+                'Separate processes share all global variables automatically without IPC',
+                'Threads always consume 10× more RAM than separate processes',
+              ],
+              answer: 0,
+              explanation:
+                'Threads within a single process share the same heap and open file descriptors (each thread keeps its own stack and registers). Separate processes have isolated virtual memory, requiring IPC (pipes, sockets, queues) to communicate.',
+              tags: ['processes-vs-threads', 'os-fundamentals'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Concurrency vs. Parallelism (and Python's GIL Preview)
 
 Beginners constantly mix these two terms up, so lock in the distinction now:
 
@@ -587,22 +629,6 @@ Look at the hardware difference: the buggy version holds up to 1,500 OS kernel f
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m1-l2-q3',
-              prompt:
-                'How do threads inside the same process differ from separate OS processes?',
-              options: [
-                'Threads share the process’s heap memory and file descriptors, whereas separate processes have isolated virtual address spaces',
-                'Threads cannot run on Linux; they only exist on macOS',
-                'Separate processes share all global variables automatically without IPC',
-                'Threads always consume 10× more RAM than separate processes',
-              ],
-              answer: 0,
-              explanation:
-                'Threads within a single process share the same heap and open file descriptors (each thread keeps its own stack and registers). Separate processes have isolated virtual memory, requiring IPC (pipes, sockets, queues) to communicate.',
-              tags: ['processes-vs-threads', 'os-fundamentals'],
-            },
             {
               kind: 'fill',
               id: 'p1-m1-l2-q4',
@@ -785,21 +811,7 @@ Elements sit side by side in memory.
 A **hash function** converts a key (like \`"cust_94812"\`) into an array bucket index in constant time.
 - **Lookup / Insert / Delete by exact key:** **O(1)** average! Whether the set holds 100 items or 10,000,000 items, looking up a key takes roughly **one** hop.
 - **Limitation:** Hash tables do **not** keep keys sorted, so they cannot answer range queries like *"find all orders between March 1 and March 7"* without scanning everything.
-- *DE Use Case:* Deduplicating IDs, counting frequencies (\`GROUP BY\`), and **Hash Joins** in SQL and Spark.
-
-### 3. Sorted Structures & B-Trees
-When keys are kept in sorted order, **binary search** compares your target to the middle element and discards **half** of the remaining data on every step.
-- **Lookup & Range Scans:** **O(log N)**. Searching **1,000,000,000** (one billion!) sorted items takes only **~30 comparisons** (\`log₂(10⁹) ≈ 30\`).
-- Databases generalize binary search trees into wide, disk-friendly **B-Trees** (hundreds of keys per 8 KB page) so finding any row among a billion records takes just **3 to 4 disk page reads**!
-- *DE Use Case:* PostgreSQL primary-key indexes, time-range lookups (\`WHERE order_ts BETWEEN ...\`), and sorted Parquet row groups.
-
-\`\`\`mermaid
-flowchart TD
-  Q["What access pattern does your pipeline need?"] -->|"Exact key match / deduplication / GROUP BY"| HASH["Hash Table (dict / set) — O(1) avg lookup"]
-  Q -->|"Range query (BETWEEN, >=, ORDER BY)"| BTREE["Sorted Array / B-Tree Index — O(log N) lookup"]
-  Q -->|"Full sequential scan / batch math"| ARR["Contiguous Array / Column — O(N) cache-friendly scan"]
-\`\`\`
-`,
+- *DE Use Case:* Deduplicating IDs, counting frequencies (\`GROUP BY\`), and **Hash Joins** in SQL and Spark.`,
         },
         {
           type: 'quiz',
@@ -820,6 +832,27 @@ flowchart TD
                 'Checking `x in a_set` computes a hash and checks one bucket in O(1) average time. Checking `x in a_list` or substring search scans linearly in O(M) time—turning 2M × 200K into 400 billion operations!',
               tags: ['data-structures', 'hash-tables'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### 3. Sorted Structures & B-Trees
+When keys are kept in sorted order, **binary search** compares your target to the middle element and discards **half** of the remaining data on every step.
+- **Lookup & Range Scans:** **O(log N)**. Searching **1,000,000,000** (one billion!) sorted items takes only **~30 comparisons** (\`log₂(10⁹) ≈ 30\`).
+- Databases generalize binary search trees into wide, disk-friendly **B-Trees** (hundreds of keys per 8 KB page) so finding any row among a billion records takes just **3 to 4 disk page reads**!
+- *DE Use Case:* PostgreSQL primary-key indexes, time-range lookups (\`WHERE order_ts BETWEEN ...\`), and sorted Parquet row groups.
+
+\`\`\`mermaid
+flowchart TD
+  Q["What access pattern does your pipeline need?"] -->|"Exact key match / deduplication / GROUP BY"| HASH["Hash Table (dict / set) — O(1) avg lookup"]
+  Q -->|"Range query (BETWEEN, >=, ORDER BY)"| BTREE["Sorted Array / B-Tree Index — O(log N) lookup"]
+  Q -->|"Full sequential scan / batch math"| ARR["Contiguous Array / Column — O(N) cache-friendly scan"]
+\`\`\`
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'fill',
               id: 'p1-m1-l3-q2',
@@ -871,9 +904,32 @@ def fast_flag(orders: list[dict], fraud_ids: list[str]) -> list[str]:
         for order in orders                  # N iterations
         if order["customer_id"] in fraud_set # O(1) hash lookup!
     ]
-\`\`\`
-
-### Time vs. Space Trade-Offs (Critical on an 8 GB Laptop)
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m1-l3-q3',
+              prompt:
+                'An O(N²) pipeline step takes 0.5 seconds on 10,000 rows. Roughly how long will it take on 100,000 rows (10× more data)?',
+              options: [
+                'About 5 seconds (10× slower)',
+                'About 50 seconds (100× slower)',
+                'About 0.5 seconds (unchanged)',
+                'About 1 second (2× slower)',
+              ],
+              answer: 1,
+              explanation:
+                'With O(N²) scaling, multiplying input size N by 10 multiplies work by 10² = 100×! So 0.5 seconds × 100 = ~50 seconds. On 1,000,000 rows (100× more data), it becomes 10,000× slower (~1.4 hours).',
+              tags: ['big-o', 'scaling-math'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Time vs. Space Trade-Offs (Critical on an 8 GB Laptop)
 
 Every hash table trades **memory (space)** for **speed (time)**:
 - Streaming a running total (\`total += amount\`) takes **O(N) time** and **O(1) space**—it can process a 500 GB file using a few kilobytes of RAM!
@@ -947,22 +1003,6 @@ Notice how storing \`[sum, count]\` instead of keeping every raw number in memor
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m1-l3-q3',
-              prompt:
-                'An O(N²) pipeline step takes 0.5 seconds on 10,000 rows. Roughly how long will it take on 100,000 rows (10× more data)?',
-              options: [
-                'About 5 seconds (10× slower)',
-                'About 50 seconds (100× slower)',
-                'About 0.5 seconds (unchanged)',
-                'About 1 second (2× slower)',
-              ],
-              answer: 1,
-              explanation:
-                'With O(N²) scaling, multiplying input size N by 10 multiplies work by 10² = 100×! So 0.5 seconds × 100 = ~50 seconds. On 1,000,000 rows (100× more data), it becomes 10,000× slower (~1.4 hours).',
-              tags: ['big-o', 'scaling-math'],
-            },
             {
               kind: 'truefalse',
               id: 'p1-m1-l3-q4',
@@ -1158,11 +1198,32 @@ with open("eu_orders.csv", encoding="utf-8") as f: ...
 
 # GOOD: 'utf-8-sig' strips an optional BOM automatically AND reads plain UTF-8 cleanly
 with open("eu_orders.csv", encoding="utf-8-sig") as f: ...
-\`\`\`
-
----
-
-## Pillar 2: Timezones, ISO-8601 & Daylight Saving Time Traps
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m1-l4-q1',
+              prompt:
+                'Northstar Commerce’s finance CSV exported from Excel causes `KeyError: \'order_id\'` in Python even though `order_id` is visibly the first header column. What is the most likely root cause and clean fix?',
+              options: [
+                'Excel encrypted the header with SHA-256; disable TLS',
+                'Excel prepended an invisible UTF-8 Byte Order Mark (`\\ufeff`) to the first header; open the file with `encoding="utf-8-sig"`',
+                'Python’s `csv` module only supports ASCII column names shorter than 5 letters',
+                'CSV headers must be converted to IEEE-754 floats before reading',
+              ],
+              answer: 1,
+              explanation:
+                'Excel’s "CSV UTF-8" option writes a 3-byte UTF-8 BOM (`0xEF 0xBB 0xBF`) before column 1, turning `"order_id"` into `"\\ufefforder_id"`. Opening with `encoding="utf-8-sig"` strips the BOM seamlessly while still working on normal UTF-8 files.',
+              tags: ['encodings-utf8'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Pillar 2: Timezones, ISO-8601 & Daylight Saving Time Traps
 
 Never store or transmit **naive timestamps** (strings with no timezone offset, like \`2026-11-01 01:30:00\`). Why?
 1. **Ambiguous DST fall-back hours:** On the night clocks fall back in New York or Berlin, \`01:30:00\` happens **twice** — sixty minutes apart! Two events in reverse causal order can carry identical local timestamps.
@@ -1172,11 +1233,26 @@ Never store or transmit **naive timestamps** (strings with no timezone offset, l
 ### The Golden Rule of Data Engineering Timestamps
 - **Store and exchange everything in UTC** using **ISO-8601 / RFC 3339** format: \`2026-11-01T05:30:00Z\` (where \`Z\` means \`+00:00\` UTC).
 - **Convert to local business timezone ONLY at the final BI / presentation layer** (e.g., \`AT TIME ZONE 'America/New_York'\` in a reporting view).
-- **Bonus property:** Fixed-width UTC ISO-8601 strings (\`YYYY-MM-DDTHH:MM:SSZ\`) sort in **exact chronological order** even as plain text, making S3/Parquet min-max statistics and filename prefixes work automatically.
-
----
-
-## Pillar 3: Numeric Precision — Why IEEE-754 Floats Lose Money
+- **Bonus property:** Fixed-width UTC ISO-8601 strings (\`YYYY-MM-DDTHH:MM:SSZ\`) sort in **exact chronological order** even as plain text, making S3/Parquet min-max statistics and filename prefixes work automatically.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p1-m1-l4-q2',
+              prompt:
+                'Storing transaction timestamps in UTC ISO-8601 format (`2026-11-01T05:30:00Z`) eliminates Daylight Saving Time ambiguity and preserves exact chronological order under lexicographical string sorting.',
+              answer: true,
+              explanation:
+                'True! UTC never observes Daylight Saving Time, and fixed-width `YYYY-MM-DDTHH:MM:SSZ` strings sort identically as text or timestamps.',
+              tags: ['timezones-iso8601'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Pillar 3: Numeric Precision — Why IEEE-754 Floats Lose Money
 
 Standard \`float\` (Python) and \`DOUBLE PRECISION\` / \`FLOAT8\` (SQL) use **IEEE-754 binary64 floating point**. Just as \`1/3\` cannot terminate in base 10 (\`0.3333...\`), simple decimal fractions like \`0.1\` and \`0.2\` cannot terminate in base 2!
 
@@ -1200,37 +1276,6 @@ True
           tone: 'mistake',
           title: 'Never Construct `Decimal(0.1)` From a Float!',
           md: `Calling \`Decimal(0.1)\` passes the already-imprecise binary float into \`Decimal\`, producing \`Decimal('0.1000000000000000055511151231257827021181583404541015625')\`. Always parse straight from the raw string (\`Decimal("0.1")\`) or integer cents!`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m1-l4-q1',
-              prompt:
-                'Northstar Commerce’s finance CSV exported from Excel causes `KeyError: \'order_id\'` in Python even though `order_id` is visibly the first header column. What is the most likely root cause and clean fix?',
-              options: [
-                'Excel encrypted the header with SHA-256; disable TLS',
-                'Excel prepended an invisible UTF-8 Byte Order Mark (`\\ufeff`) to the first header; open the file with `encoding="utf-8-sig"`',
-                'Python’s `csv` module only supports ASCII column names shorter than 5 letters',
-                'CSV headers must be converted to IEEE-754 floats before reading',
-              ],
-              answer: 1,
-              explanation:
-                'Excel’s "CSV UTF-8" option writes a 3-byte UTF-8 BOM (`0xEF 0xBB 0xBF`) before column 1, turning `"order_id"` into `"\\ufefforder_id"`. Opening with `encoding="utf-8-sig"` strips the BOM seamlessly while still working on normal UTF-8 files.',
-              tags: ['encodings-utf8'],
-            },
-            {
-              kind: 'truefalse',
-              id: 'p1-m1-l4-q2',
-              prompt:
-                'Storing transaction timestamps in UTC ISO-8601 format (`2026-11-01T05:30:00Z`) eliminates Daylight Saving Time ambiguity and preserves exact chronological order under lexicographical string sorting.',
-              answer: true,
-              explanation:
-                'True! UTC never observes Daylight Saving Time, and fixed-width `YYYY-MM-DDTHH:MM:SSZ` strings sort identically as text or timestamps.',
-              tags: ['timezones-iso8601'],
-            },
-          ],
         },
         {
           type: 'text',
@@ -1262,11 +1307,32 @@ flowchart TB
 | **Apache Parquet** | **Columnar** | Binary | **Yes** (rich types in footer) | **Yes** (row groups) | Analytical lakes, S3/GCS, DuckDB, Spark, Athena, Iceberg/Delta |
 | **Apache Arrow** | **Columnar** | Binary (RAM) | **Yes** | N/A (in-memory IPC/Flight) | Zero-copy data exchange between DuckDB, Polars, Pandas, and Spark |
 
-**Why NDJSON crushes a giant JSON array:** A 4 GB JSON file wrapped in \`[ {...}, {...} ]\` cannot be split across workers or streamed easily without a stateful streaming parser. Replacing the outer array with **one compact JSON object per newline** (NDJSON / JSON Lines) lets \`grep\`, \`wc -l\`, Python \`for line in f:\`, and distributed Spark workers process each line independently in O(1) memory!
-
----
-
-## Pillar 5: Compression Codecs & Checksum Integrity
+**Why NDJSON crushes a giant JSON array:** A 4 GB JSON file wrapped in \`[ {...}, {...} ]\` cannot be split across workers or streamed easily without a stateful streaming parser. Replacing the outer array with **one compact JSON object per newline** (NDJSON / JSON Lines) lets \`grep\`, \`wc -l\`, Python \`for line in f:\`, and distributed Spark workers process each line independently in O(1) memory!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m1-l4-q4',
+              prompt:
+                'Which combination of formats best matches (1) a high-throughput Kafka event topic requiring compact row serialization with schema evolution, and (2) an analytical S3 lakehouse table queried by DuckDB and Athena?',
+              options: [
+                '(1) Single-array JSON; (2) Uncompressed CSV',
+                '(1) Apache Avro; (2) Apache Parquet with zstd compression',
+                '(1) Apache Parquet; (2) Windows-1252 CSV',
+                '(1) Excel `.xlsx`; (2) Standalone `.csv.gz`',
+              ],
+              answer: 1,
+              explanation:
+                'Apache Avro excels at row-oriented streaming with compact binary encoding and Schema Registry evolution; Apache Parquet with `zstd` excels at columnar analytical scans with predicate/projection pushdown.',
+              tags: ['data-formats', 'compression-codecs'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Pillar 5: Compression Codecs & Checksum Integrity
 
 Compression trades cheap CPU cycles to save expensive disk I/O, object storage dollars, and network bandwidth. For data pipelines, three properties matter: **compression ratio**, **decompression speed**, and **splittability** (whether 16 Spark/Athena workers can read 16 slices of one compressed file in parallel).
 
@@ -1322,22 +1388,6 @@ At Northstar Commerce, a single checkout event changes representation deliberate
               explanation:
                 'Standalone gzip has no internal seek index, so distributed engines cannot split one `.csv.gz` file across multiple tasks. Split large exports into multiple files (~128 MB each) or write block-splittable Parquet/Avro with `zstd` instead.',
               tags: ['compression-codecs', 'data-formats'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p1-m1-l4-q4',
-              prompt:
-                'Which combination of formats best matches (1) a high-throughput Kafka event topic requiring compact row serialization with schema evolution, and (2) an analytical S3 lakehouse table queried by DuckDB and Athena?',
-              options: [
-                '(1) Single-array JSON; (2) Uncompressed CSV',
-                '(1) Apache Avro; (2) Apache Parquet with zstd compression',
-                '(1) Apache Parquet; (2) Windows-1252 CSV',
-                '(1) Excel `.xlsx`; (2) Standalone `.csv.gz`',
-              ],
-              answer: 1,
-              explanation:
-                'Apache Avro excels at row-oriented streaming with compact binary encoding and Schema Registry evolution; Apache Parquet with `zstd` excels at columnar analytical scans with predicate/projection pushdown.',
-              tags: ['data-formats', 'compression-codecs'],
             },
           ],
         },
@@ -1512,7 +1562,7 @@ assert r["utc_timestamps"] == ["2026-06-01T00:00:00Z", "2026-06-01T01:00:00Z"], 
         },
         {
           title: 'Apache Avro Specification',
-          url: 'https://avro.apache.org/docs/current/specification/',
+          url: 'https://avro.apache.org/docs/1.12.0/specification/',
           publisher: 'Apache Software Foundation',
         },
         {

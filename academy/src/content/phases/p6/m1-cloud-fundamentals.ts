@@ -10,7 +10,7 @@ export const m1CloudFundamentals: Module = {
     'Explain Regions, Availability Zones, and the Shared Responsibility Model for cloud data security.',
     'Design least-privilege IAM policies using roles and short-lived credentials instead of static access keys.',
     'Architect private VPC networking for data pipelines, eliminating unnecessary NAT Gateway data-processing charges with VPC Gateway Endpoints.',
-    'Implement day-one cost controls — budgets, billing alerts, query byte caps, free-tier rules, teardown routines, and LocalStack Hobby / RustFS / Garage local emulation.',
+    'Implement day-one cost controls — budgets, billing alerts, query byte caps, free-tier rules, teardown routines, and LocalStack Hobby and RustFS local emulation.',
   ],
   lessons: [
     /* ================================================================== */
@@ -827,14 +827,14 @@ assert findings == [], f"Scoped iam:PassRole + Deny HTTP should pass, got: {find
       id: 'p6-m1-l3-cost-control-and-local-emulation',
       title: 'Cloud Pricing Models, Cost Control First & Zero-Spend Local Practice',
       summary:
-        'Understand cloud billing mechanics, 2025–2026 Free Tier changes across AWS/GCP/Azure, mandatory day-one billing guardrails, and how to practice locally for $0 using LocalStack Hobby, RustFS, and Garage.',
+        'Understand cloud billing mechanics, 2025–2026 Free Tier changes across AWS/GCP/Azure, mandatory day-one billing guardrails, and how to practice locally for $0 using LocalStack Hobby and RustFS.',
       minutes: 55,
       tier: 'container',
       objectives: [
         'Explain the four primary cloud cost dimensions (compute, storage, network egress, API/query scans) and how elastic bills spiral out of control.',
         'Navigate current 2025–2026 Free Tier rules across AWS (credit-based Free Plan vs Paid Plan), GCP (BigQuery Sandbox + Always Free + Google Skills), and Azure ($200 credit + Fabric 60-day trial).',
         'Configure day-one cost guardrails: billing alerts, query scan caps, resource tagging, and repeatable teardown scripts.',
-        'Run LocalStack Hobby (with LOCALSTACK_AUTH_TOKEN), RustFS, or Garage locally on both macOS (Apple Silicon) and Linux (including 8 GB RAM laptops) for zero-cost cloud practice.',
+        'Run LocalStack Hobby (with LOCALSTACK_AUTH_TOKEN) or RustFS locally on both macOS (Apple Silicon) and Linux (including 8 GB RAM laptops) for zero-cost cloud practice.',
       ],
       blocks: [
         {
@@ -879,7 +879,7 @@ Cloud free tiers changed significantly — beware of outdated blog posts!
 
 \`\`\`mermaid
 flowchart TD
-    L1["Layer 1: Local Emulation ($0)<br/>LocalStack Hobby / RustFS / Garage / DuckDB<br/>Develop & test 90% of code offline"]
+    L1["Layer 1: Local Emulation ($0)<br/>LocalStack Hobby / RustFS / DuckDB<br/>Develop & test 90% of code offline"]
     L2["Layer 2: Sandboxes & Free Plans ($0)<br/>BigQuery Sandbox / AWS Free Plan / Fabric Trial"]
     L3["Layer 3: Hard Technical Guardrails<br/>Athena Workgroup Byte Cap / BQ maximum_bytes_billed<br/>S3 Lifecycle + Abort Incomplete Multipart Uploads"]
     L4["Layer 4: Financial Visibility<br/>$5 Budget Alert + Mandatory Tags (env, owner, project)"]
@@ -932,17 +932,17 @@ Whenever you *do* use a real cloud account, run these three steps on day one:
 2. **Tag Everything**: Attach \`project\`, \`owner\`, and \`env=lab\` tags to every resource so Cost Explorer tells you *who* owns every penny.
 3. **Never Trust Console Memory for Teardown**: Provision labs with Terraform or a shell script that includes an explicit cleanup section checking NAT Gateways, Elastic IPs, RDS instances, Redshift namespaces, and Cloud Composer environments.
 
-## Zero-Spend Local Practice: LocalStack Hobby, RustFS & Garage (2026 Setup)
+## Zero-Spend Local Practice: LocalStack Hobby & RustFS (2026 Setup)
 
 You do **not** need a credit card to practice S3, IAM, STS, Lambda, SQS, and \`awscli\`/\`boto3\`. Run a local AWS emulator or S3-compatible object store in Docker!
 
 > **Critical 2026 Ecosystem Changes (Beware Outdated Tutorials!):**
 > 1. **LocalStack Unified Image (\`v2026.03.0+\`, March 2026):** Running \`localstack/localstack\` now requires a free Hobby account **\`LOCALSTACK_AUTH_TOKEN\`** from \`app.localstack.cloud\` passed as an environment variable.
-> 2. **MinIO Community Docker Image EOL:** The legacy free open-source \`minio/minio\` community project reached End-of-Life and pivoted to commercial **MinIO AIStor** — do **not** pull unpatched legacy \`minio/minio:latest\` tags for new projects! For lightweight S3-only local practice, use **RustFS** (Apache 2.0, built-in Web UI, ~150–300 MB RAM) or **Garage** (AGPLv3, ultra-tiny ~50 MB RAM).
+> 2. **MinIO's community edition is archived (checked 2026-12-03):** the \`minio/minio\` GitHub repository is archived and its README opens with "THIS REPOSITORY IS NO LONGER MAINTAINED". The last release (\`RELEASE.2025-10-15T17-29-55Z\`) was source-only, with no prebuilt images or binaries, and the old \`minio/minio\` repository no longer resolves on Docker Hub. The vendor now points to its commercial **AIStor** (a free single-node edition exists under a vendor licence). Plenty of companies still run older MinIO clusters, so you will meet it at work, but do not start new practice on it. The academy's one local S3 is **RustFS** (Apache-2.0, pinned \`rustfs/rustfs:1.0.7\`, amd64 + arm64).
 
 ### Hardware & RAM Budget (8 GB Linux Laptop Friendly!)
 - **LocalStack Hobby (trimmed services):** Set \`SERVICES=s3,iam,sts,lambda\` and cap container RAM to \`--memory=1536m\`. Idle footprint is **~500 MB–1.0 GB** — smooth on both an **8 GB Ryzen 3 Linux laptop** and a **16 GB MacBook Air (Apple Silicon)**.
-- **RustFS / Garage (ultra-lightweight S3-only alternatives):** If you only need S3 APIs (\`aws s3\`, \`boto3\`, DuckDB \`s3://\`, Polars, Iceberg), **RustFS** uses ~150–300 MB RAM with a clean Web console, and **Garage** runs in just **~50 MB RAM**!
+- **RustFS (the S3-only store):** if you only need S3 APIs (\`aws s3\`, \`boto3\`, DuckDB \`s3://\`, Polars, Iceberg), run **RustFS**. It idled at about **30 MB RAM** in our test (v1.0.7, Apple Silicon, \`docker stats\`), so a \`--memory=384m\` cap is generous, and it ships a web console. Its S3 coverage includes multipart upload, presigned URLs, versioning and event notifications. **Garage** (AGPL-3.0) is smaller still, but it has no bucket versioning and no S3 bucket policies, so it cannot run the versioning drills.
 
 ### Setup on macOS (Apple Silicon)
 \`\`\`bash
@@ -991,13 +991,17 @@ docker run -d --name localstack \\
   -e DEBUG=0 \\
   localstack/localstack:latest
 
-# 3. Ultra-lightweight S3-only alternative (RustFS — Apache 2.0, ~200 MB RAM, built-in Web UI):
+# 3. Lightweight S3-only store (RustFS: Apache 2.0, ~30 MB RAM idle, web console at http://localhost:9001/rustfs/console/):
 docker run -d --name rustfs \\
   --memory=384m \\
   -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \\
   -e RUSTFS_ACCESS_KEY=rustfsadmin \\
   -e RUSTFS_SECRET_KEY=rustfsadmin \\
-  rustfs/rustfs:latest /data
+  rustfs/rustfs:1.0.7 /data
+
+# 4. Same AWS CLI, different endpoint and credentials (path-style is automatic for custom endpoints):
+AWS_ACCESS_KEY_ID=rustfsadmin AWS_SECRET_ACCESS_KEY=rustfsadmin AWS_DEFAULT_REGION=us-east-1 \\
+  aws --endpoint-url http://localhost:9000 s3 mb s3://shopflow-raw
 \`\`\`
 
 ### Clean Teardown (Free Your RAM Immediately After Practice)
@@ -1010,7 +1014,7 @@ docker rm -f rustfs 2>/dev/null || true
           type: 'callout',
           tone: 'warning',
           title: 'LocalStack Hobby vs. Paid Tier Coverage',
-          md: 'LocalStack’s free Hobby Plan (requiring a free `LOCALSTACK_AUTH_TOKEN` since v2026.03.0) emulates core services like **S3, IAM, STS, Lambda, SQS, SNS, Kinesis, and DynamoDB** cleanly, while advanced analytics services like **Athena, Glue, EMR, and Redshift** require paid tiers. For free local SQL over S3 Parquet files, combine **RustFS / Garage / LocalStack + DuckDB** locally — and use **BigQuery Sandbox** for free real-cloud serverless SQL!',
+          md: 'LocalStack’s free Hobby Plan (requiring a free `LOCALSTACK_AUTH_TOKEN` since v2026.03.0) emulates core services like **S3, IAM, STS, Lambda, SQS, SNS, Kinesis, and DynamoDB** cleanly, while advanced analytics services like **Athena, Glue, EMR, and Redshift** require paid tiers. For free local SQL over S3 Parquet files, combine **RustFS (or LocalStack) + DuckDB** locally — and use **BigQuery Sandbox** for free real-cloud serverless SQL!',
         },
         {
           type: 'quiz',
@@ -1022,13 +1026,13 @@ docker rm -f rustfs 2>/dev/null || true
                 'You are studying AWS S3 and Python `boto3` workflows on an 8 GB RAM Linux laptop and want the absolute lightest zero-cost local S3 emulator. Which setup uses the least memory?',
               options: [
                 'Running LocalStack with every service enabled and no Docker memory limit.',
-                'Running RustFS (`--memory=384m`) or Garage (~50 MB RAM) for S3-only drills, or LocalStack Hobby trimmed to `SERVICES=s3,iam,sts` with `--memory=1536m`.',
+                'Running RustFS (`--memory=384m`) for S3-only drills, or LocalStack Hobby trimmed to `SERVICES=s3,iam,sts` with `--memory=1536m`.',
                 'Provisioning a live 8-node Amazon EMR cluster in `us-east-1`.',
                 'Installing a full Windows VM inside VirtualBox.',
               ],
               answer: 1,
               explanation:
-                'Modern open-source S3-compatible stores like RustFS (~150–300 MB RAM) and Garage (~50 MB RAM) replace EOL community MinIO Docker images with tiny memory footprints, and trimming LocalStack Hobby to `SERVICES=s3,iam,sts` keeps an 8 GB Linux laptop responsive at $0.',
+                'A modern open-source S3-compatible store like RustFS idles at roughly 30 MB (v1.0.7, measured with `docker stats`) and replaces the archived MinIO community image for S3-only drills, and trimming LocalStack Hobby to `SERVICES=s3,iam,sts` keeps an 8 GB Linux laptop responsive at $0.',
               tags: ['local-emulation', 'cloud-cost-control'],
             },
           ],
@@ -1172,8 +1176,12 @@ assert res["top_cost_driver"] == "athena", f"Expected athena, got {res.get('top_
           fix: 'Pass `--profile localstack` (configured with dummy `test`/`test` credentials) and `--endpoint-url=http://localhost:4566`, or export `AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1`.',
         },
         {
+          problem: 'RustFS prints `permission denied` on startup, or its console at `http://localhost:9001/` answers 403.',
+          fix: 'The container runs as user 10001, so a bind-mounted host folder must be owned by it (`sudo chown -R 10001:10001 ./data`), or use a named Docker volume instead. The console is served under `/rustfs/console/`; the bare `/` path returns 403 by design.',
+        },
+        {
           problem: 'Docker container feels sluggish on an 8 GB RAM Linux laptop.',
-          fix: 'Stop unused containers (`docker ps`), restrict LocalStack Hobby to `SERVICES=s3,iam,sts` with `--memory=1536m`, or switch to RustFS (`--memory=384m`) or Garage (~50 MB RAM) when practicing S3-only workflows.',
+          fix: 'Stop unused containers (`docker ps`), restrict LocalStack Hobby to `SERVICES=s3,iam,sts` with `--memory=1536m`, or switch to RustFS (`--memory=384m`) when practicing S3-only workflows.',
         },
       ],
       references: [
@@ -1203,8 +1211,18 @@ assert res["top_cost_driver"] == "athena", f"Expected athena, got {res.get('top_
           publisher: 'RustFS',
         },
         {
-          title: 'Garage Documentation (Lightweight S3-Compatible Object Store)',
-          url: 'https://garagehq.deuxfleurs.fr/',
+          title: 'RustFS releases and S3 compatibility matrix',
+          url: 'https://github.com/rustfs/rustfs',
+          publisher: 'RustFS',
+        },
+        {
+          title: 'MinIO community repository (archived; read the notice at the top of the README)',
+          url: 'https://github.com/minio/minio',
+          publisher: 'MinIO',
+        },
+        {
+          title: 'Garage S3 compatibility status (AGPL-3.0; no bucket versioning)',
+          url: 'https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/',
           publisher: 'Deuxfleurs',
         },
       ],
@@ -1326,7 +1344,7 @@ assert res["top_cost_driver"] == "athena", f"Expected athena, got {res.get('top_
     {
       kind: 'fill',
       id: 'p6-m1-q11',
-      prompt: 'To practice S3, IAM, and STS APIs locally at $0 with Docker and AWS CLI, engineers run ___ (or lightweight open-source S3-only alternatives like RustFS or Garage).',
+      prompt: 'To practice S3, IAM, and STS APIs locally at $0 with Docker and AWS CLI, engineers run ___ (or the lightweight open-source S3-only store RustFS).',
       answers: [['localstack']],
       explanation: 'LocalStack emulates AWS APIs locally on port 4566 (`--endpoint-url=http://localhost:4566`) so you can test Terraform, boto3, and AWS CLI workflows with zero cloud spend.',
       tags: ['local-emulation', 'cloud-cost-control'],

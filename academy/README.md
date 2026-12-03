@@ -13,7 +13,7 @@ A local-first, interactive learning web app for the **Data Engineering Master Ro
   - **POSIX Shell & Git (`cli/`)**: Pure-TypeScript synchronous simulated Linux shell and in-memory filesystem (`ls`, `grep`, `awk`, `sed`, `find`, pipes, scripts, and simulated `git`).
 - **Active Recall & Mastery**: Inline quizzes, end-of-module checks (≥ 70% pass), timed phase exams, SM-2-style spaced repetition review queue, weak-area tag tracking, XP, streaks, and study timer.
 - **Hands-On Projects & Credentials**: Scoped projects across all four [execution tiers](./docs/EXECUTION_TIERS.md) with downloadable `starterFiles`, rubrics, and a curated credentials tracker.
-- **Offline PWA Support**: Works offline after the first visit via a plain-JS service worker (`public/sw.js`) and persists progress locally in IndexedDB.
+- **Offline PWA Support**: A plain-JS service worker (`public/sw.js`) serves the app offline, progress is kept locally in IndexedDB, and **Profile → Settings → Offline use → Make available offline** saves everything (app, SQL engine, Python with its packages, diagram renderer) in one step.
 - **Light & Dark Themes**: Accessible paper/ink/teal design tokens (`src/styles/tokens.css`) respecting `prefers-color-scheme` and `prefers-reduced-motion`.
 
 ---
@@ -113,7 +113,17 @@ In production builds (`npm run build && npm run preview`, or static hosting over
   - **Pinned CDN runtimes**: cache-first with versioned caches for Pyodide `v0.27.2` (`https://cdn.jsdelivr.net/pyodide/v0.27.2/full/*`, ~10 MB base + ~20 MB if an exercise uses `pandas`) and Mermaid `11.4.1` (`https://cdn.jsdelivr.net/npm/mermaid@11.4.1/*`).
   - **Size cap**: runtime caches are capped at **~150 MB** (evicting oldest non-shell entries first) and opaque error responses or non-`GET` requests are never cached.
 
-> **First-load note:** Visit the app once while online—and open at least one Python exercise (and a `pandas` exercise if you plan to study Phase 2 offline)—so the service worker caches those WASM assets before you disconnect.
+### Make available offline (Profile → Settings → Offline use)
+
+The runtime caches above fill up only as you use things, so Python and diagrams would not work offline until you had opened one of each. **Make available offline** (`src/pwa/offline.ts`, UI in `src/pwa/OfflinePanel.tsx`) saves it all ahead of time. It works in the production build only (`npm run build && npm run preview`, or HTTPS hosting); the dev server has no service worker.
+
+1. **It computes the file list; nothing is hand-listed.** The app files (chunks, workers, WASM, fonts) are found by crawling the running page's entry script and styles. The Python packages are whatever the curriculum declares (`exercise.packages`) or imports, mapped through the pinned `pyodide-lock.json` the way Pyodide's `loadPackagesFromImports` does, plus their dependencies. The Mermaid 11.4.1 module is crawled for its chunks.
+2. **It shows the size before it starts**: files and download size per group, the packages, and the free browser storage from `navigator.storage.estimate()`. The browser stores compressed downloads uncompressed, so the Python files take more disk than they download; the panel shows an upper bound first and the exact figure afterwards. On the 2026-12-03 build: 157 files, about 59 MB to download, about 205–211 MB stored (the curriculum uses `pandas`, `numpy`, `duckdb`, `polars` and `pydantic`).
+3. **It downloads with real progress** (files done of total, MB done of total, up to four files at once, three attempts per file). Files that still fail are listed with a **Retry** button; files already stored are skipped, so a retry or a stopped download resumes. It then asks for `navigator.storage.persist()` (after the estimate check) so the browser is less likely to clear the files.
+4. **"Ready offline (X MB, checked <date>)" is read from Cache Storage every time**, not from a flag: the saved manifest (`de-academy-offline-v1`) is compared with the cache keys. If files are missing the panel says *incomplete* (**Repair**); if the app was rebuilt since, *out of date* (**Update**).
+5. **Remove offline files** deletes the Python, diagram, app-file and manifest caches (progress and settings are not touched). The next visit needs a connection.
+
+> **First-visit note:** the offline worker only starts serving after the first load. Open the app once online, then use **Make available offline**; the app shell itself no longer depends on you having opened Python or a diagram first.
 
 ---
 
@@ -147,7 +157,7 @@ academy/
 │   │   └── sql/              # PGlite Web Worker + datasets + grader
 │   ├── lib/                  # Markdown, Mermaid lazy-loader, search, theme, formatting
 │   ├── pages/                # Route views
-│   ├── pwa/                  # Service worker registration & storage persistence
+│   ├── pwa/                  # Service worker registration, storage persistence, "Make available offline"
 │   ├── state/                # IndexedDB store, SRS, achievements, sync/merge
 │   └── styles/               # Design tokens and stylesheets
 ├── index.html
@@ -176,6 +186,7 @@ Run from `academy/`:
 ```bash
 npm run typecheck   # TypeScript check across app and node configs
 npm test            # Run all Vitest unit tests (engines, state, pwa, content)
+npm run test:e2e    # Browser tests of the worker layer (Playwright, Chromium; builds and serves dist/ itself)
 npm run lint        # ESLint check
 npm run build       # Typecheck + production Vite bundle into dist/
 ```

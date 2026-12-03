@@ -202,6 +202,14 @@ export function hintFor(type: string, message: string): string | undefined {
       return 'Something is divided by zero. Guard the denominator or check the data for zeros.';
     case 'FileNotFoundError':
       return 'That file is not in the exercise files. Paths are relative to the working folder; check the exact name.';
+    case 'RuntimeError':
+      if (/cannot be called from a running event loop|event loop is already running/.test(message)) {
+        return 'In the browser the event loop is already running. A top-level asyncio.run(main()) works as is; inside a function, make that function async and `await main()` instead.';
+      }
+      if (/can't start new thread/.test(message)) {
+        return 'Threads are not available in the browser runtime. Use asyncio (await asyncio.gather(...)) for concurrent waits.';
+      }
+      return undefined;
     case 'EOFError':
       return 'input() is not available in the browser exercises. Use the values given in the exercise instead.';
     case 'ModuleNotFoundError':

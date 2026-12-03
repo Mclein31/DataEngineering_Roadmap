@@ -169,7 +169,7 @@ More architecture is **not** better architecture:
 - **100 GB – 50 TB, SQL-centric BI team:** a managed **cloud data warehouse** (BigQuery, Snowflake) lets a small team move fast with almost zero ops overhead — and both now support open Iceberg tables when you outgrow proprietary storage.
 - **Large scale, mixed SQL + Python/ML + streaming, or multi-engine / zero lock-in requirements:** a **lakehouse** (Parquet + Iceberg/Delta + open catalog) eliminates the two-tier lake+warehouse duplication.
 
-> **Cost-control tip for learners:** you never need a paid cloud account to practise these architectures. Locally on macOS or Linux (8 GB RAM), **DuckDB** queries Parquet and Iceberg locally in-process, **PostgreSQL** practises OLAP SQL (\`ROLLUP\`, \`CUBE\`, \`GROUPING SETS\`, window functions), and **MinIO** emulates S3 in a tiny Docker container with zero cloud spend.
+> **Cost-control tip for learners:** you never need a paid cloud account to practise these architectures. Locally on macOS or Linux (8 GB RAM), **DuckDB** queries Parquet and Iceberg locally in-process, **PostgreSQL** practises OLAP SQL (\`ROLLUP\`, \`CUBE\`, \`GROUPING SETS\`, window functions), and an open-source S3-compatible store emulates S3 in a small Docker container with zero cloud spend. The course's one choice is **RustFS** (Apache-2.0, pinned image, setup in the SETUP guide). MinIO's community edition was archived in 2026, so it is not used here, although plenty of companies still run it.
 `,
     },
     {

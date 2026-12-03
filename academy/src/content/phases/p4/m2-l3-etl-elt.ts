@@ -170,6 +170,7 @@ const lesson: Lesson = {
     'Break a pipeline into extract, transform and load steps with clear responsibilities',
     'Build an idempotent Python ETL that parses, cleans, deduplicates and atomically writes a partition',
     'Transform raw JSON into a typed, deduplicated staging view inside PostgreSQL (ELT)',
+    'Explain what zero-ETL replaces (extract and load, not transformation) and what reverse ETL does',
   ],
   blocks: [
     {
@@ -244,6 +245,64 @@ In practice most stacks are a hybrid sometimes called **EtLT**: a light "t" duri
           explanation:
             'Keeping raw data in the warehouse means history can be **re-transformed** at any time. In classic ETL the raw data is usually discarded, so a rule change needs a re-extraction from the source.',
           tags: ['etl-vs-elt'],
+        },
+      ],
+    },
+    {
+      type: 'text',
+      md: md`
+## Zero-ETL and reverse ETL: two more directions
+
+**Zero-ETL** is a product feature, not a technique: the *platform* replicates data from an operational source into the analytical store for you, with no pipeline you write or schedule. A concrete example is Amazon Redshift's zero-ETL integrations, whose documentation lists sources such as Amazon Aurora (MySQL and PostgreSQL-compatible), Amazon RDS, DynamoDB and several SaaS applications. The change data is copied continuously, so the warehouse is a near-real-time replica of the source tables.
+
+What you get is the **Extract and Load** for free. What you still own:
+
+- **The T.** The replica is a raw copy shaped like the source schema, which is the same job as bronze: you still need cleaning, dedup, modeling and tests on top.
+- **What gets replicated.** Every column that is copied is stored. If a column holds data that must not land in the warehouse, zero-ETL does not remove the compliance problem (check what filtering the integration supports before enabling it).
+- **Lock-in and cost.** The mechanism belongs to one cloud and a list of supported source/destination pairs. Teams that need several clouds or an unsupported source keep a loader tool.
+
+Zero-ETL is attractive when the source and destination are both in the same cloud provider's supported pairs and a raw, near-real-time copy is what you wanted anyway. It replaces the *extract-and-load* tool, not the transformation layer.
+
+**Reverse ETL** flows the other way: it takes modeled data **out of the warehouse and into operational tools**: a "churn risk" score pushed to the CRM so sales sees it, an audience segment pushed to an ads platform, a product's computed stock level pushed to the storefront. It matters because the warehouse is where the metric is defined once, and it should not be re-implemented in every tool. The engineering concerns are the mirror image of ingestion:
+
+- **Idempotent upserts keyed on the target's id.** Re-running must update records, not duplicate them.
+- **Rate limits and partial failure.** Operational APIs are slower and stricter than warehouses; send in batches, retry with backoff and record per-row failures.
+- **Ownership and contracts.** The CRM team owns what fields may be written, and the sync should only touch fields it is meant to own.
+- **Loops.** If the CRM feeds the warehouse and the warehouse writes back to the CRM, make sure a value is not bounced back and forth.
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p4-q-zero-etl-what',
+          prompt: 'A cloud provider offers a zero-ETL integration from its managed PostgreSQL service into its warehouse. What does it replace, and what remains your job?',
+          options: [
+            'It replaces all data engineering, including modeling and tests',
+            'It replaces the extract-and-load pipeline; you still transform, model, test and govern the replicated raw tables',
+            'It replaces only the warehouse; you still need your own loader',
+            'It removes the need to think about sensitive columns, because the provider handles them',
+          ],
+          answer: 1,
+          explanation:
+            'Zero-ETL automates the copy (E and L). The result is a raw, source-shaped replica, like a bronze layer, so cleaning, modeling, quality checks and decisions about which columns may be stored remain yours.',
+          tags: ['zero-etl', 'etl-vs-elt'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p4-q-reverse-etl',
+          prompt: 'Which description fits reverse ETL?',
+          options: [
+            'Loading raw files from the CRM into the warehouse',
+            'Syncing modeled warehouse data (for example a churn score) back into operational tools such as a CRM, using idempotent upserts keyed on the target\'s id',
+            'Reading a Parquet file backwards',
+            'Deleting data from the warehouse after loading',
+          ],
+          answer: 1,
+          explanation:
+            'Reverse ETL pushes warehouse-defined metrics and segments to the tools where people act on them. Because those systems are operational, writes must be idempotent, rate-limited and scoped to fields the sync owns.',
+          tags: ['reverse-etl'],
         },
       ],
     },
@@ -580,6 +639,7 @@ Notice what stayed in raw: the untouched payloads. If the business later decides
     { title: 'JSON Functions and Operators', url: 'https://www.postgresql.org/docs/current/functions-json.html', publisher: 'PostgreSQL Global Development Group' },
     { title: 'SELECT — DISTINCT clause', url: 'https://www.postgresql.org/docs/current/sql-select.html#SQL-DISTINCT', publisher: 'PostgreSQL Global Development Group' },
     { title: 'What is dbt?', url: 'https://docs.getdbt.com/docs/introduction', publisher: 'dbt Labs' },
+    { title: 'Zero-ETL integrations with Amazon Redshift', url: 'https://docs.aws.amazon.com/redshift/latest/mgmt/zero-etl-using.html', publisher: 'Amazon Web Services' },
   ],
 };
 

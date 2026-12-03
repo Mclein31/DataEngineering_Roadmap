@@ -98,6 +98,9 @@ describe('hints', () => {
       '"sklearn" is not available in the browser runtime; see local setup to run it on your own machine.',
     );
     expect(hintFor('Whatever', 'x')).toBeUndefined();
+    expect(hintFor('RuntimeError', 'asyncio.run() cannot be called from a running event loop')).toMatch(/await main\(\)/);
+    expect(hintFor('RuntimeError', "can't start new thread")).toMatch(/Threads/);
+    expect(hintFor('RuntimeError', 'something else')).toBeUndefined();
   });
 
   it('has no hint for an unrelated TypeError', () => {

@@ -5,7 +5,7 @@ import { m3FormatsApis } from './p2/m3-formats-apis';
 import { m4DataManipulation } from './p2/m4-data-manipulation';
 import { m5TestingMaintainable } from './p2/m5-testing-maintainable';
 import { p2Exam } from './p2/exam';
-import { augmentFormatsApis, augmentTesting } from './p2/augment';
+import { augmentFollowup, augmentFormatsApis, augmentTesting } from './p2/augment';
 
 const phase: Phase = {
   id: 'p2-python',
@@ -17,13 +17,20 @@ const phase: Phase = {
   objectives: [
     'Write correct, readable Python with the right data structures',
     'Build robust programs with dataclasses, custom exceptions, pathlib and virtual environments',
-    'Ingest CSV, JSON and HTTP API data reliably, including pagination, retries and streaming',
-    'Transform data with NumPy and pandas, and know when to reach for Polars or DuckDB',
+    'Ingest CSV, JSON and HTTP API data reliably, including pagination, retries, streaming and bounded asyncio fetching',
+    'Validate records with hand-written checks and Pydantic v2, and quarantine rejects with reasons',
+    'Transform data with NumPy and pandas, try Polars and DuckDB in the browser, and know when to reach for them',
     'Test, debug, log and structure small ETL scripts so a teammate can maintain them',
   ],
   prerequisites: ['p1-foundations', 'Comfortable using a terminal and a text editor'],
-  estimatedHours: 46,
-  modules: [m1Fundamentals, m2RobustPrograms, augmentFormatsApis(m3FormatsApis), m4DataManipulation, augmentTesting(m5TestingMaintainable)],
+  estimatedHours: 50,
+  modules: [
+    augmentFollowup(m1Fundamentals),
+    augmentFollowup(m2RobustPrograms),
+    augmentFormatsApis(m3FormatsApis),
+    augmentFollowup(m4DataManipulation),
+    augmentTesting(m5TestingMaintainable),
+  ],
   exam: p2Exam,
   requiredProjects: ['csv-cleaner', 'json-processing', 'api-extraction'],
 };

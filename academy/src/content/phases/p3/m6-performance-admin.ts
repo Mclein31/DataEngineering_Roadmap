@@ -1528,12 +1528,6 @@ On the 8 GB Ryzen laptop, Docker Desktop is heavy; on Linux use the native Docke
 | \`\\copy orders FROM 'orders.csv' CSV HEADER\` | load a CSV from *your* machine (server-side \`COPY\` reads files on the server) |
 | \`\\q\` | quit |
 
-Create a proper non-superuser for your projects:
-
-\`\`\`sql
-CREATE ROLE de_learner LOGIN PASSWORD 'choose-a-local-password';
-CREATE DATABASE shop OWNER de_learner;
-\`\`\`
 `,
         },
         {
@@ -1554,6 +1548,21 @@ CREATE DATABASE shop OWNER de_learner;
                 '\\copy is a psql meta-command that reads the file on the client and streams it to the server. Plain COPY … FROM \'file\' is executed by the server and looks for the file on the server\'s (container\'s) filesystem. There is no INSERT FROM FILE, and pg_restore reads pg_dump archives, not CSV.',
               tags: ['postgres-admin', 'psql'],
             },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`Create a proper non-superuser for your projects:
+
+\`\`\`sql
+CREATE ROLE de_learner LOGIN PASSWORD 'choose-a-local-password';
+CREATE DATABASE shop OWNER de_learner;
+\`\`\`
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
             {
               kind: 'truefalse',
               id: 'p3-q-superuser-dev',

@@ -24,12 +24,14 @@ export const m4StreamingFaultTolerance: Module = {
       title: 'Event time, windows, and watermarks',
       summary:
         'Why real-world streams arrive out of order, how tumbling, sliding, and session windows slice unbounded time, and how watermarks handle late data without blowing up memory.',
-      minutes: 60,
+      minutes: 85,
       tier: 'browser',
       objectives: [
         'Differentiate event time, ingestion time, and processing time using concrete failure scenarios',
         'Choose among tumbling, sliding (hopping), and session windows for streaming analytics',
-        'Calculate watermark progression (max_event_time - delay_threshold) and predict when windows close or drop late events',
+        'Calculate watermark progression (max_event_time - delay_threshold) trigger by trigger and predict when windows close or drop late events',
+        'Write a Spark Structured Streaming windowed aggregation with `withWatermark` and choose between append, update and complete output modes',
+        'Map the same ideas onto Flink (`forBoundedOutOfOrderness`, `allowedLateness`, side outputs, idleness) and Kafka Streams (grace period, `suppress`)',
         'Implement session windows in PostgreSQL / Spark SQL using LAG() and cumulative window sums',
       ],
       blocks: [
@@ -66,52 +68,68 @@ Notice the half-open convention used across Spark, Flink, and SQL: **\`[start, e
           type: 'text',
           md: md`## Watermarks: bounding memory while tolerating late data
 
-Event-time windowing creates a deep dilemma: when can the streaming engine declare window \`[10:00, 10:05)\` **finished**, emit its final result, and **delete its state from RAM**?
+Event-time windowing creates a dilemma: when can the engine declare window \`[10:00, 10:05)\` **finished**, emit its final result, and **delete its state**?
 
-- If it closes \`[10:00, 10:05)\` the instant an event from \`10:05:01\` arrives, every slightly delayed mobile event (arriving 10 seconds late) gets dropped!
-- If it keeps *every* historical window open forever "just in case a train emerges from a tunnel 3 days later," state memory grows without bound until the executors OOM!
+- Close it the instant an event stamped \`10:05:01\` arrives, and every mobile event that shows up 10 seconds late is lost.
+- Keep every window open forever "in case a train emerges from a tunnel 3 days later", and state grows until the executors run out of memory.
 
-The solution is a **Watermark** — a moving Event-Time threshold declaring *"we believe almost no events older than \`W\` will still arrive"*:
+A **watermark** is the engine's moving claim: *"I believe events older than W will no longer arrive."*
 
 \`\`\`text
 watermark = max_event_time_seen_so_far - delay_threshold
 \`\`\`
 
-Suppose Kestrel sets \`delay_threshold = 10 minutes\` (\`withWatermark("event_ts", "10 minutes")\`):
-1. An event with \`event_ts = 10:14\` arrives → \`max_event_time = 10:14\`, so \`watermark = 10:04\`. Window \`[10:00, 10:05)\` stays **open** because \`10:05 > 10:04\`.
-2. A delayed subway event with \`event_ts = 10:02\` arrives → \`10:02\` belongs to \`[10:00, 10:05)\` which is **still open** (its end \`10:05 > watermark 10:04\`), so it is **accepted**! (Wait: note the exact rule in Spark vs Flink — in Spark Structured Streaming, late data for a window is accepted as long as \`window_end > watermark\`, or at the event level \`event_ts >= watermark\`; engines also drop events strictly below the watermark once their window is evicted!)
-3. An event with \`event_ts = 10:16\` arrives → \`watermark\` advances to \`10:06\`. Now \`window_end (10:05) <= watermark (10:06)\` → window \`[10:00, 10:05)\` is **finalized, emitted, and purged from state memory**!
-4. Any super-late event for \`[10:00, 10:05)\` arriving afterwards is **dropped** (or routed to a late-data side output / reconciled by a nightly lakehouse backfill).
+Four rules govern every engine in this lesson (the details differ slightly, see the comparison table below):
+
+1. **A window is open while \`window_end > watermark\`.** Once \`watermark >= window_end\` it is closed: the final result can be emitted and its state is evicted.
+2. **The watermark never moves backwards.** A late event does not lower \`max_event_time_seen\`, so one tunnel-delayed order cannot reopen the past.
+3. **The watermark is driven by data, not by the wall clock.** If no new events arrive, the watermark stalls and windows stay open. A quiet topic therefore freezes output; this surprises people on night shifts and on idle Kafka partitions.
+4. **In Spark Structured Streaming the watermark is fixed per trigger.** The engine takes the largest event time seen up to the end of trigger *n*, subtracts the delay, and uses that value for all of trigger *n+1*. Events inside one trigger are judged against the *previous* watermark, never against each other. Flink and Kafka Streams advance continuously, record by record or on a short timer.
+
+Spark's own guarantee is **one-directional**: data less than the delay behind the newest event is guaranteed to be aggregated; data later than that is *not guaranteed to be dropped*. It may or may not be counted, and the later it is, the less likely. The exercises below model the strict behaviour (a late record whose window is already closed is dropped), which is the safe assumption when you design a pipeline.
+
+### Choosing the delay: a trade-off, not a default
+
+- **Short delay (1 minute):** low latency, tiny state, but genuinely late mobile events are dropped.
+- **Long delay (2 hours):** captures almost everything, but holds 2 hours of open windows in RocksDB and, in \`append\` mode, nothing appears downstream until 2 hours after the window ends.
+- **A practical way to pick it:** measure the lateness distribution (\`ingest_time - event_time\`) per source from a day of real data. Pick the p99 or p99.9 lateness for the dashboard, and let a nightly batch job fix the long tail (see the strategies at the end of this section).`,
+        },
+        {
+          type: 'text',
+          md: md`## A worked timeline: six triggers, one dropped order
+
+Kestrel Goods sums order revenue in **5-minute tumbling windows** with a **10-minute watermark delay**. Times below are minutes after 10:00 (so \`t+7\` is 10:07). Each row is one micro-batch (trigger). The watermark used in a trigger is the one computed at the end of the previous trigger.
+
+| Trigger | Watermark used | Events (event time, amount) | What the engine does | Max event time after | Watermark for next trigger |
+|---|---|---|---|---|---|
+| 1 | none yet | (t+1, 10), (t+3, 20), (t+7, 5) | Opens \`[0,5)\` = 30 and \`[5,10)\` = 5 | t+7 | t-3 |
+| 2 | t-3 | (t+12, 8), (t+4, 6) *late by 8 min* | \`t+4\` still belongs to open \`[0,5)\` so it is added (36); opens \`[10,15)\` = 8 | t+12 | t+2 |
+| 3 | t+2 | (t+6, 4), (t+1, 100) *late by 11 min*, (t+18, 3) | \`[0,5)\` ends at 5, which is above 2, so it is still open: 136. Opens \`[15,20)\` = 3 | t+18 | **t+8** |
+| 4 | t+8 | (t+3, 50), (t+9, 2), (t+14, 7) | \`[0,5)\` ends at 5, which is at or below 8, so it is **closed**: its final value **136** is emitted and its state is evicted. \`t+3\` hits a closed window and is **dropped** (the 50 is lost) | t+18 | t+8 |
+| 5 | t+8 | (t+30, 1) | Opens \`[30,35)\` | t+30 | t+20 |
+| 6 | t+20 | *no new events* | Spark still runs a trigger because the watermark moved. \`[5,10)\` = 11, \`[10,15)\` = 15 and \`[15,20)\` = 3 are all at or below 20, so they close and are emitted | t+30 | t+20 |
+
+Three lessons hide in this table:
+
+- **The same lateness, two outcomes.** Event \`t+1\` arrived 11 minutes late in trigger 3 and was counted (watermark was still t+2). Event \`t+3\` arrived in trigger 4, one trigger later, and was dropped (watermark had jumped to t+8). What decides the outcome is the watermark at the moment of arrival, not how late the event looks.
+- **One far-future event closes the past.** Event \`t+18\` in trigger 3 moved the watermark 6 minutes ahead and doomed the stragglers in trigger 4. This is exactly how a bad client clock destroys a stream (see the clamping advice below).
+- **In \`append\` mode the user sees windows late.** Window \`[0,5)\` finished at t+5 but its row only appeared in trigger 4, because the watermark first had to pass it. That gap (the delay plus the trigger interval) is the price of a final result.
 
 \`\`\`mermaid
-flowchart LR
-  E1["Event 10:14 arrives<br/>max=10:14 -> W=10:04"] --> O1["Window [10:00,10:05)<br/>STILL OPEN (10:05 > 10:04)"]
-  E2["Late Event 10:02 arrives"] --> O1
-  E3["Event 10:16 arrives<br/>max=10:16 -> W=10:06"] --> C1["Window [10:00,10:05) CLOSES<br/>(10:05 <= 10:06) -> Emit & Evict State"]
-  E4["Super-Late Event 10:01 arrives<br/>(after W=10:06)"] --> D1["DROPPED / Late Side-Output"]
-\`\`\`
-
-### Choosing the watermark delay trade-off
-- **Short watermark (e.g., 1 minute):** Low latency, tiny state memory, higher chance of dropping genuinely late mobile events.
-- **Long watermark (e.g., 2 hours):** Captures almost all late data, **2 hours of open window state** in RAM/RocksDB and (in \`append\` mode) 2-hour emission latency before results appear downstream!
-
-### Handling late data cleanly: three production strategies
-
-When an event arrives **after** its watermark has already closed the window, senior teams rarely ignore the business impact silently. Choose one of three explicit policies:
-
-1. **Drop + metric alert:** Drop the ultra-late event (Spark Structured Streaming's default) and increment a \`late_events_dropped_total\` counter. If the drop rate stays under 0.1% for operational dashboards, the simplicity is worth it.
-2. **Side-output / Late-data DLQ:** Engines like Apache Flink (and Spark custom stateful processors) route droppably late records into a separate \`late_events\` topic or table so finance can inspect them or trigger an automated reconciliation.
-3. **Hybrid streaming + Lakehouse reconciliation:** Serve live operational dashboards from the 10-minute watermarked stream, while landing raw Kafka events into S3/Iceberg so a nightly batch job recomputes exact audited totals including events that arrived 12 hours late!
-
-### Guarding against clock-skew poison timestamps
-
-Because \`watermark = max_event_time - delay\`, a single buggy mobile phone whose clock is set to **2035-01-01** jumps \`max_event_time\` nine years into the future — causing the engine to drop **100% of real 2026 events** until you wipe the checkpoint! Always sanitize timestamps upstream before watermarking:
-
-\`\`\`python
-# Quarantine or clamp timestamps more than 5 minutes in the future relative to ingestion time
-clean_events = raw_events.filter(
-    F.col("event_ts") <= F.current_timestamp() + F.expr("INTERVAL 5 MINUTES")
-)
+timeline
+    title Watermark progress across six triggers where t+N means N minutes after 10.00
+    section Trigger 1
+      Watermark used none : events t+1 t+3 t+7 : next watermark t-3
+    section Trigger 2
+      Watermark used t-3 : late event t+4 accepted : next watermark t+2
+    section Trigger 3
+      Watermark used t+2 : late event t+1 accepted : event t+18 moves max time : next watermark t+8
+    section Trigger 4
+      Watermark used t+8 : window 0 to 5 closes and emits 136 : late event t+3 dropped
+    section Trigger 5
+      Watermark used t+8 : event t+30 opens a window : next watermark t+20
+    section Trigger 6
+      Watermark used t+20 : no new events : three windows close and emit
 \`\`\``,
         },
         {
@@ -148,6 +166,176 @@ clean_events = raw_events.filter(
               explanation:
                 'Without a watermark, the engine could never safely discard state for old event-time windows, causing unbounded memory growth and eventual OOM crashes.',
               tags: ['streaming-watermarks', 'streaming-state'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`## Watermarks in Spark Structured Streaming: code, output modes and state cleanup
+
+The whole mechanism is two calls: declare the lateness on the event-time column, then aggregate over a window of that same column.
+
+\`\`\`python
+from pyspark.sql import functions as F
+
+revenue = (
+    orders                                             # streaming DataFrame with event_ts, amount
+    .withWatermark("event_ts", "10 minutes")           # 1. how late can data be?
+    .groupBy(F.window("event_ts", "5 minutes"))        # 2. tumbling; add a 3rd argument for sliding
+    .agg(F.sum("amount").alias("revenue"))
+)
+
+# Sliding: F.window("event_ts", "10 minutes", "5 minutes")
+# Session: F.session_window("event_ts", "30 minutes")   (a window per key, gap-based)
+
+(revenue.writeStream
+    .outputMode("append")                               # one final row per window
+    .option("checkpointLocation", "s3a://kestrel-checkpoints/revenue_5m")
+    .format("delta")
+    .start("s3a://kestrel-lake/silver/revenue_5m"))
+\`\`\`
+
+### The output mode decides when you see a row and whether state is ever cleaned
+
+| Mode | What is written each trigger | Latency for a window's row | State cleanup | Typical sink |
+|---|---|---|---|---|
+| \`append\` | Only windows that are **finalized** (watermark passed their end), once | Window end + delay + trigger interval | Yes, evicted when emitted | Files, Delta/Iceberg append, Kafka |
+| \`update\` | Only rows whose value **changed** in this trigger (a window can be written many times) | One trigger | Yes, evicted once the watermark passes | Upsert-capable: \`foreachBatch\` + \`MERGE\`, key-value stores |
+| \`complete\` | The **entire** result table every trigger | One trigger | **Never**: complete mode must keep every window, so the watermark cannot free anything | Small bounded result sets only (for example revenue per country) |
+
+\`update\` mode is how you power a live dashboard that wants a number now and a correction later; \`append\` is how you feed a downstream table that must contain one correct row per window.
+
+### Four conditions for the watermark to actually free state
+
+Spark's guide lists them; breaking any one silently turns your job into a memory leak:
+
+1. The output mode is \`append\` or \`update\` (never \`complete\`).
+2. The aggregation groups by the event-time column or by a window on it.
+3. \`withWatermark\` is called on **the same column** used in the aggregation (\`df.withWatermark("time", "1 min").groupBy("time2")\` does not clean state in append mode).
+4. \`withWatermark\` is called **before** the aggregation (\`df.groupBy("time").count().withWatermark("time", "1 min")\` is invalid for append). On a non-streaming DataFrame it is a no-op, so a batch backfill of the same code is unaffected.
+
+### More than one stream: the global watermark
+
+A stream-stream join or union tracks one maximum event time **per input** and, by default, uses the **minimum** of the resulting watermarks, so no data is dropped just because one stream is behind. The price is that **one idle input holds back the output of the whole query**. \`spark.sql.streaming.multipleWatermarkPolicy=max\` flips that: results arrive sooner but the slower stream's data is dropped aggressively. Use it only when you can accept that loss.
+
+### Deduplication has a watermark too
+
+\`dropDuplicatesWithinWatermark("event_id")\` keeps seen ids only for as long as the watermark delay, so the dedup state is bounded by time. Plain \`dropDuplicates\` without a watermark remembers every id forever.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p5-q-wm-complete-mode',
+              prompt:
+                'A job has `.withWatermark("event_ts", "10 minutes")` and groups by `window("event_ts", "5 minutes")`, but it is written with `outputMode("complete")`. After two weeks the executors run out of memory. Why did the watermark not protect it?',
+              options: [
+                'Watermarks only work with Kafka sources',
+                'Complete mode writes the whole result table every trigger, so Spark must keep every window and cannot evict state',
+                'The delay of 10 minutes is shorter than the window size',
+                'Complete mode is the only mode that supports session windows',
+              ],
+              answer: 1,
+              explanation:
+                'State cleanup needs `append` or `update`. In `complete` mode the result table must contain every window ever seen, so the watermark has nothing it is allowed to drop. Switch to `update` (or `append`) and the state stays bounded.',
+              tags: ['streaming-watermarks', 'streaming-output-modes', 'streaming-state'],
+            },
+            {
+              kind: 'fill',
+              id: 'p5-q-wm-order-fill',
+              prompt:
+                'For the watermark to clean aggregation state, `withWatermark` must be called ___ the `groupBy` aggregation, on the same column that the window uses.',
+              answers: [['before', 'prior to', 'ahead of']],
+              explanation:
+                'Spark reads the watermark declaration while planning the stateful aggregation. Calling `withWatermark` after the aggregation (`groupBy(...).count().withWatermark(...)`) is invalid in append mode, and a watermark on a different column than the window column does not free state.',
+              tags: ['streaming-watermarks', 'spark-structured-streaming'],
+            },
+            {
+              kind: 'truefalse',
+              id: 'p5-q-wm-one-direction',
+              prompt:
+                'With `withWatermark("event_ts", "2 hours")`, Spark guarantees that every event delayed by more than 2 hours is dropped.',
+              answer: false,
+              explanation:
+                'The guarantee runs in one direction only: data less than 2 hours behind is guaranteed to be aggregated. Data later than that may or may not be counted; the later it is, the less likely. Never design a correctness rule that depends on late data being dropped.',
+              tags: ['streaming-watermarks', 'streaming-late-data'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`## The same ideas in Kafka Streams and Flink terms
+
+You will meet these vocabulary differences the first time you move a job between engines. The concepts are identical: a clock that advances with the data, a rule for how long a window stays open, and a rule for what happens to a record that arrives after that.
+
+| Idea | Spark Structured Streaming | Apache Flink | Kafka Streams |
+|---|---|---|---|
+| Declare how out of order data can be | \`withWatermark(col, delay)\` | \`WatermarkStrategy.forBoundedOutOfOrderness(Duration)\` on the source | Not a separate step; it is the window's **grace period** |
+| What advances | Watermark = max event time of the previous trigger minus delay | A \`Watermark\` record flows through the graph; generated periodically by the strategy and combined as the **minimum** over parallel inputs. The built-in generator emits \`max timestamp - delay - 1 ms\` | **Stream time** (largest record timestamp the task has seen); lateness of a record is \`stream_time - record_timestamp\` |
+| How long a window stays open after its end | Until watermark passes the window end | Until the watermark passes the window end, plus \`allowedLateness\` (default 0) | \`TimeWindows.ofSizeAndGrace(size, grace)\`; \`ofSizeWithNoGrace\` means any out-of-order record after the window end is dropped |
+| A late record after the window is final | Dropped (guarantee is one-directional) | Dropped, **or** routed with \`sideOutputLateData(tag)\` to a late stream; within \`allowedLateness\` it is added and the window **fires again** | Dropped (and counted in the \`dropped-records\` metrics) |
+| Emitting only final results | \`append\` mode | Default trigger fires once when the watermark passes the end; late firings are extra emissions | By default **every update** is emitted; add \`suppress(Suppressed.untilWindowCloses(...))\` to buffer until end + grace |
+| Idle input problem | Min policy holds back the global watermark | Per-partition watermark is the min over partitions; \`withIdleness(Duration)\` marks a silent partition idle | Stream time advances only with records the task actually reads |
+
+Two practical consequences:
+
+- **Flink gives you more late-data tools.** \`allowedLateness\` lets a closed-looking window keep accepting data and re-emit corrected results, and side outputs make the dropped records a first-class stream you can write to a \`late_events\` topic. In Spark you build that yourself (for example a \`transformWithState\` processor or an upstream split on \`event_ts < watermark_estimate\`).
+- **Kafka Streams is "update mode by default".** If a downstream consumer expects one row per window, forgetting \`suppress\` produces a stream of intermediate values that look like duplicates.
+
+### Handling late data: pick one policy on purpose
+
+1. **Drop and measure.** Accept the loss but count it (\`late_events_dropped_total\`). If it stays under about 0.1% for an operational dashboard, the simplicity is worth it.
+2. **Side output or late-data table.** Keep the ultra-late records somewhere inspectable (Flink side output, a separate Kafka topic, or a Delta table) so finance can reconcile them.
+3. **Hybrid streaming plus lakehouse reconciliation.** Serve live dashboards from the watermarked stream, land the raw events in Iceberg/Delta, and recompute exact audited totals in a nightly batch that includes events which arrived 12 hours late.
+
+### Guard against poison timestamps
+
+Because \`watermark = max_event_time - delay\`, one phone whose clock says **2035-01-01** pushes the maximum nine years ahead, and the engine then treats every real 2026 event as hopelessly late until you reset the checkpoint. Quarantine or clamp timestamps before the watermark sees them:
+
+\`\`\`python
+# Reject timestamps more than 5 minutes ahead of when the broker received them
+clean_events = raw_events.filter(
+    F.col("event_ts") <= F.col("kafka_ingest_ts") + F.expr("INTERVAL 5 MINUTES")
+)
+\`\`\`
+
+Compare against the Kafka record timestamp (\`timestamp\` column of the Kafka source) rather than \`current_timestamp()\`, so that replaying yesterday's topic does not make all of yesterday look "in the past".`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p5-q-wm-grace-terms',
+              prompt:
+                'A Kafka Streams team wants the equivalent of "a 10-minute watermark delay, one final row per 5-minute window". Which configuration matches that behaviour?',
+              options: [
+                '`TimeWindows.ofSizeWithNoGrace(5 minutes)` with no other operator',
+                '`TimeWindows.ofSizeAndGrace(5 minutes, 10 minutes)` followed by `suppress(Suppressed.untilWindowCloses(...))`',
+                '`SessionWindows.ofInactivityGapWithNoGrace(10 minutes)`',
+                'A 10-minute `retention.ms` on the input topic',
+              ],
+              answer: 1,
+              explanation:
+                'The grace period is Kafka Streams\' lateness allowance (the analogue of the watermark delay). Without `suppress`, Kafka Streams emits every intermediate update, so you only get one final row per window by buffering until window end plus grace. `ofSizeWithNoGrace` drops every out-of-order record after the window ends, and topic retention has nothing to do with event-time lateness.',
+              tags: ['streaming-watermarks', 'kafka-streams'],
+            },
+            {
+              kind: 'mcq',
+              id: 'p5-q-wm-idle-source',
+              prompt:
+                'A Flink job reads a 12-partition Kafka topic, but 2 partitions get no events overnight. The windowed results for the other 10 partitions stop appearing even though their data keeps flowing. What is the cause and the fix?',
+              options: [
+                'The checkpoint interval is too long; shorten it',
+                'The job watermark is the minimum across partitions, so the two silent partitions hold it back; mark idle inputs with `WatermarkStrategy.withIdleness(...)`',
+                'Kafka compaction removed the old events; raise `retention.ms`',
+                'Flink cannot read more than 10 partitions per source',
+              ],
+              answer: 1,
+              explanation:
+                'A source with no events produces no watermark progress, and downstream operators take the minimum over their inputs. Declaring the silent partitions idle after a timeout lets the watermark follow the active ones. Spark has the same shape of problem with a stalled stream under its default minimum policy.',
+              tags: ['streaming-watermarks', 'apache-flink', 'streaming-idle-sources'],
             },
           ],
         },
@@ -290,6 +478,175 @@ assert res["open"] == {(100, 110): 4} and res["dropped"] == 0`,
           },
         },
         {
+          type: 'exercise',
+          exercise: {
+            kind: 'python',
+            id: 'p5-ex-microbatch-watermark-output-modes',
+            title: 'Replay the worked timeline: micro-batch watermarks and output modes',
+            difficulty: 'advanced',
+            tags: ['streaming-watermarks', 'streaming-output-modes', 'spark-structured-streaming'],
+            prompt: md`The previous exercise advanced the watermark after every record. Spark does it **once per trigger**. Build a small simulator of that model and replay the worked timeline from this lesson.
+
+Implement \`run_microbatches(batches, window, delay, mode)\`:
+
+- \`batches\` is a list of triggers; each trigger is a list of \`(event_time, amount)\` tuples. Times are integers (minutes after 10:00).
+- \`window\` is the tumbling window size and \`delay\` the watermark delay. A window is the half-open pair \`(start, start + window)\` with \`start = (t // window) * window\`.
+- \`mode\` is \`"append"\` or \`"update"\`; any other value must raise \`ValueError\`.
+
+For every trigger, in order:
+
+1. \`used\` is the watermark carried over from the previous trigger (\`None\` before the first event has ever been seen).
+2. Each event whose window end is \`<= used\` is **late**: count it in \`dropped\` and skip it. Every other event adds its amount to that window's running total.
+3. **Output** for this trigger:
+   - \`append\`: every open window whose end is \`<= used\`, as \`(start, end, total)\`, sorted by \`start\`.
+   - \`update\`: every window that **received at least one event in this trigger**, as \`(start, end, total)\` with its running total, sorted by \`start\`.
+4. Evict (delete) every window whose end is \`<= used\` from state, in both modes.
+5. After the trigger, update the largest event time seen across **all accepted and dropped events so far** and set the watermark for the next trigger to \`max_time - delay\`. An empty trigger changes nothing.
+
+Return \`{"batches": [{"watermark": used, "output": [...], "dropped": n}, ...], "state": {(start, end): total}}\`, where \`state\` holds the windows still open at the end.`,
+            starter: md`def run_microbatches(batches, window, delay, mode):
+    # TODO: carry the watermark from trigger to trigger, drop late events,
+    # produce append / update output, evict closed windows
+    return {"batches": [], "state": {}}
+
+
+timeline = [
+    [(1, 10), (3, 20), (7, 5)],
+    [(12, 8), (4, 6)],
+    [(6, 4), (1, 100), (18, 3)],
+    [(3, 50), (9, 2), (14, 7)],
+    [(30, 1)],
+    [],
+]
+print(run_microbatches(timeline, window=5, delay=10, mode="append"))
+`,
+            solution: md`def run_microbatches(batches, window, delay, mode):
+    if mode not in ("append", "update"):
+        raise ValueError("mode must be 'append' or 'update'")
+
+    open_sums = {}
+    max_time = None
+    watermark = None
+    results = []
+
+    for batch in batches:
+        used = watermark
+        dropped = 0
+        touched = set()
+
+        for t, amount in batch:
+            start = (t // window) * window
+            win = (start, start + window)
+            if used is not None and win[1] <= used:
+                dropped += 1
+                continue
+            open_sums[win] = open_sums.get(win, 0) + amount
+            touched.add(win)
+
+        closed = sorted(w for w in open_sums if used is not None and w[1] <= used)
+        if mode == "append":
+            output = [(w[0], w[1], open_sums[w]) for w in closed]
+        else:
+            output = [(w[0], w[1], open_sums[w]) for w in sorted(touched)]
+
+        for w in closed:
+            del open_sums[w]
+
+        for t, _ in batch:
+            max_time = t if max_time is None else max(max_time, t)
+        if max_time is not None:
+            watermark = max_time - delay
+
+        results.append({"watermark": used, "output": output, "dropped": dropped})
+
+    return {"batches": results, "state": dict(open_sums)}
+`,
+            hints: [
+              'Keep three pieces of state outside the loop: `open_sums` (window -> total), `max_time` and `watermark`. Both start as empty / `None`.',
+              'At the top of each trigger copy `used = watermark`. Use `used` (not the freshly updated watermark) for every lateness check and eviction inside that trigger; the new watermark is computed only after the trigger.',
+              'Late check: `used is not None and win[1] <= used`. Collect `touched` windows while you add accepted events; append-mode output is the sorted windows with `end <= used`, update-mode output is the sorted `touched` windows.',
+              'Remember to delete the closed windows from `open_sums` in both modes, and only recompute `watermark = max_time - delay` when `max_time` is not `None`, so an empty trigger leaves the watermark untouched.',
+            ],
+            solutionExplanation: md`Replaying the lesson table with \`window=5, delay=10\`:
+
+| Trigger | Watermark used | append output | update output | dropped |
+|---|---|---|---|---|
+| 1 | None | \`[]\` | \`[(0,5,30),(5,10,5)]\` | 0 |
+| 2 | -3 | \`[]\` | \`[(0,5,36),(10,15,8)]\` | 0 |
+| 3 | 2 | \`[]\` | \`[(0,5,136),(5,10,9),(15,20,3)]\` | 0 |
+| 4 | 8 | \`[(0,5,136)]\` | \`[(5,10,11),(10,15,15)]\` | **1** |
+| 5 | 8 | \`[]\` | \`[(30,35,1)]\` | 0 |
+| 6 | 20 | \`[(5,10,11),(10,15,15),(15,20,3)]\` | \`[]\` | 0 |
+
+Notice what the two modes teach. \`update\` shows window \`(0,5)\` three times with changing totals (30, 36, 136) and never shows it "finished", while \`append\` stays silent until trigger 4 and then writes the single correct value 136. The 50 that arrived in trigger 4 is dropped because the watermark computed from the \`t+18\` event in trigger 3 (18 - 10 = 8) had already passed the window end. Trigger 6 has no events at all and still produces output, because the watermark moved from 8 to 20 at the end of trigger 5.`,
+            tests: [
+              {
+                name: 'append mode emits each window once, only after the watermark passes it',
+                code: md`timeline = [
+    [(1, 10), (3, 20), (7, 5)],
+    [(12, 8), (4, 6)],
+    [(6, 4), (1, 100), (18, 3)],
+    [(3, 50), (9, 2), (14, 7)],
+    [(30, 1)],
+    [],
+]
+res = run_microbatches(timeline, window=5, delay=10, mode="append")
+outs = [b["output"] for b in res["batches"]]
+assert outs == [[], [], [], [(0, 5, 136)], [], [(5, 10, 11), (10, 15, 15), (15, 20, 3)]], f"append output was {outs}"
+assert res["state"] == {(30, 35): 1}, f"state was {res['state']}"`,
+              },
+              {
+                name: 'update mode emits changed windows every trigger and still evicts closed windows',
+                code: md`timeline = [
+    [(1, 10), (3, 20), (7, 5)],
+    [(12, 8), (4, 6)],
+    [(6, 4), (1, 100), (18, 3)],
+    [(3, 50), (9, 2), (14, 7)],
+    [(30, 1)],
+    [],
+]
+res = run_microbatches(timeline, window=5, delay=10, mode="update")
+outs = [b["output"] for b in res["batches"]]
+assert outs == [
+    [(0, 5, 30), (5, 10, 5)],
+    [(0, 5, 36), (10, 15, 8)],
+    [(0, 5, 136), (5, 10, 9), (15, 20, 3)],
+    [(5, 10, 11), (10, 15, 15)],
+    [(30, 35, 1)],
+    [],
+], f"update output was {outs}"
+assert res["state"] == {(30, 35): 1}`,
+              },
+              {
+                name: 'the watermark used in a trigger comes from the previous trigger and late events are dropped against it',
+                code: md`timeline = [
+    [(1, 10), (3, 20), (7, 5)],
+    [(12, 8), (4, 6)],
+    [(6, 4), (1, 100), (18, 3)],
+    [(3, 50), (9, 2), (14, 7)],
+    [(30, 1)],
+    [],
+]
+res = run_microbatches(timeline, window=5, delay=10, mode="append")
+assert [b["watermark"] for b in res["batches"]] == [None, -3, 2, 8, 8, 20], [b["watermark"] for b in res["batches"]]
+assert [b["dropped"] for b in res["batches"]] == [0, 0, 0, 1, 0, 0]`,
+              },
+              {
+                name: 'an empty trigger keeps the watermark, a first empty trigger leaves it None, and a bad mode raises ValueError',
+                code: md`res = run_microbatches([[], [(20, 1)], [], []], window=10, delay=5, mode="append")
+assert [b["watermark"] for b in res["batches"]] == [None, None, 15, 15], [b["watermark"] for b in res["batches"]]
+assert res["batches"][2]["output"] == [] and res["state"] == {(20, 30): 1}
+try:
+    run_microbatches([], window=5, delay=1, mode="complete")
+except ValueError:
+    pass
+else:
+    raise AssertionError("mode 'complete' must raise ValueError")`,
+              },
+            ],
+          },
+        },
+        {
           type: 'quiz',
           questions: [
             {
@@ -427,11 +784,23 @@ At Kestrel Goods, the clickstream streaming job runs a 30-minute session window 
         'Enabling event-time windowed aggregations without a watermark, causing state memory to grow unboundedly until OOM',
         'Double-counting boundary timestamps (treating windows as `[start, end]` inclusive on both ends instead of half-open `[start, end)`)',
         'Setting a watermark delay of 24 hours on an `append`-mode aggregation and wondering why zero rows appear for a whole day',
+        'Using `complete` output mode with a watermark and expecting state to be cleaned (it never is)',
+        'Calling `withWatermark` after the aggregation, or on a different column from the window column, so Spark keeps all state',
+        'Forgetting `suppress(untilWindowCloses)` in Kafka Streams and publishing every intermediate window update as if it were final',
+        'Treating a watermark as a guarantee that later data is dropped; Spark only guarantees that data inside the delay is kept',
       ],
       troubleshooting: [
         {
           problem: 'A watermarked streaming query produces zero output even though events are flowing in.',
           fix: 'Check two things: (1) Are timestamps advancing past `window_end + delay_threshold`? (2) Are your timestamps in **milliseconds** vs **seconds** or shifted by timezone (UTC vs local)? One bad future timestamp (e.g., year 2099!) can jump the watermark forward and silently drop every real event forever — always validate/clamp event timestamps at ingestion!',
+        },
+        {
+          problem: 'Windowed results stop appearing in the morning even though events flow; the Spark UI shows the watermark frozen.',
+          fix: 'The watermark only advances with data. Check each input of a join (`min` policy lets one idle stream hold everything back), each Kafka partition (Flink: add `withIdleness`), and look at `eventTime.watermark` in `lastProgress`. If one stream is legitimately sparse, accept `max` policy only if you can lose its late data.',
+        },
+        {
+          problem: 'State size in `stateOperators.numRowsTotal` keeps growing although a watermark is set.',
+          fix: 'Verify the four cleanup conditions: append/update mode, aggregation on the event-time column, `withWatermark` on that same column, and `withWatermark` before the aggregation. Complete mode never cleans state.',
         },
         {
           problem: 'Sessionization SQL assigns `session_num = 0` instead of `1` on the first event.',
@@ -440,6 +809,11 @@ At Kestrel Goods, the clickstream streaming job runs a 30-minute session window 
       ],
       references: [
         { title: 'Apache Spark — Structured Streaming Window Operations & Watermarking', url: 'https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html#window-operations-on-event-time', publisher: APACHE },
+        { title: 'Apache Spark — Structured Streaming: Handling Late Data and Watermarking', url: 'https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html', publisher: APACHE },
+        { title: 'Apache Flink — Generating Watermarks (bounded out-of-orderness, idle sources)', url: 'https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/event-time/generating_watermarks/', publisher: APACHE },
+        { title: 'Apache Flink — Windows (allowed lateness, side output for late data)', url: 'https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/operators/windows/', publisher: APACHE },
+        { title: 'Apache Kafka Streams — TimeWindows (grace period)', url: 'https://kafka.apache.org/42/javadoc/org/apache/kafka/streams/kstream/TimeWindows.html', publisher: APACHE },
+        { title: 'Apache Kafka Streams — Suppressed (untilWindowCloses)', url: 'https://kafka.apache.org/42/javadoc/org/apache/kafka/streams/kstream/Suppressed.html', publisher: APACHE },
         { title: 'PostgreSQL — Window Functions (LAG & Cumulative SUM)', url: 'https://www.postgresql.org/docs/current/functions-window.html', publisher: PG },
       ],
     },

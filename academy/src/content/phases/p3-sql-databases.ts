@@ -12,8 +12,30 @@ import { deepenA } from './p3/deepen';
 import { deepenB } from './p3/deepen-b';
 import { deepenC } from './p3/deepen-c';
 import { deepenD } from './p3/deepen-d';
+import { deepenE } from './p3/deepen-e';
+import type { Deepening } from './p3/deepen';
 
-const deepen = { ...deepenA, ...deepenB, ...deepenC, ...deepenD };
+// A lesson can be deepened by several files (for example deepen.ts and deepen-e.ts); the extra blocks are concatenated.
+function mergeDeepenings(...sources: Record<string, Deepening>[]): Record<string, Deepening> {
+  const out: Record<string, Deepening> = {};
+  for (const src of sources) {
+    for (const [id, d] of Object.entries(src)) {
+      const prev = out[id];
+      out[id] = prev
+        ? {
+            minutes: prev.minutes + d.minutes,
+            objectives: [...prev.objectives, ...d.objectives],
+            blocks: [...prev.blocks, ...d.blocks],
+            commonMistakes: [...(prev.commonMistakes ?? []), ...(d.commonMistakes ?? [])],
+            references: [...(prev.references ?? []), ...(d.references ?? [])],
+          }
+        : d;
+    }
+  }
+  return out;
+}
+
+const deepen = mergeDeepenings(deepenA, deepenB, deepenC, deepenD, deepenE);
 
 // Audit additions: a set-operations lesson after the join-pitfalls lesson, and a partitioning/VACUUM lesson
 // before the local-administration lesson. `deepen` appends extra teaching blocks to the thinnest lessons.

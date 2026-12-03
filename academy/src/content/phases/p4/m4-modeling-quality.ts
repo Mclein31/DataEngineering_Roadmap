@@ -1,7 +1,9 @@
 import type { Module } from '../../types';
 import { md } from './md';
 import dimensional from './m4-l1-dimensional-modeling';
+import factPatterns from './m4-l5-fact-dimension-patterns';
 import scd from './m4-l2-scd';
+import vault from './m4-l6-data-vault-obt';
 import medallion from './m4-l3-medallion';
 import quality from './m4-l4-quality-contracts';
 
@@ -43,13 +45,47 @@ const module4: Module = {
     'Shape data into fact and dimension tables, preserve history with slowly changing dimensions, organise pipelines into medallion layers, and enforce quality with tests and data contracts.',
   objectives: [
     'Design a star schema by declaring the grain, then choosing facts and dimensions',
-    'Implement SCD Type 1 and Type 2 and run point-in-time joins',
+    'Choose among transaction, periodic-snapshot and accumulating-snapshot facts and use conformed, role-playing, junk and bridge dimensions',
+    'Implement SCD Type 1 and Type 2, know Types 0, 3, 4 and 6, and run point-in-time joins',
+    'Compare star schemas, Data Vault 2.0 and one-big-table designs',
     'Organise a platform into bronze, silver and gold layers with a quarantine for rejected rows',
     'Name the data quality dimensions and turn each into an automated check',
     'Explain and implement a data contract validator',
   ],
-  lessons: [dimensional, scd, medallion, quality],
+  lessons: [dimensional, factPatterns, scd, vault, medallion, quality],
   quiz: [
+    {
+      kind: 'mcq',
+      id: 'p4-m4q-accumulating',
+      prompt: 'Which fact table type has one row per order that is updated as the order is paid, shipped and delivered?',
+      options: ['Transaction fact', 'Periodic snapshot', 'Accumulating snapshot', 'Factless fact'],
+      answer: 2,
+      explanation: 'An accumulating snapshot has one row per process instance, with a date column per milestone and lag facts, revisited as the process advances.',
+      tags: ['fact-table-types', 'accumulating-snapshot'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p4-m4q-vault-hub',
+      prompt: 'In a Data Vault, what does a hub table contain?',
+      options: [
+        'Descriptive attributes with their full history',
+        'The unique list of business keys of one entity, with load date and record source',
+        'Pre-aggregated KPIs',
+        'Only foreign keys to other hubs',
+      ],
+      answer: 1,
+      explanation: 'Hubs store business keys; links store relationships; satellites store descriptive attributes and their history.',
+      tags: ['data-vault', 'hub'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p4-m4q-scd6',
+      prompt: 'Marketing wants revenue by the city a customer lived in at order time AND by where they live now, from one dimension. Which technique fits?',
+      options: ['SCD Type 0', 'SCD Type 1 only', 'SCD Type 6: Type 2 versions plus a current-city column on every row', 'Deleting history after a month'],
+      answer: 2,
+      explanation: 'Type 6 keeps the versioned rows and embeds the current value, overwritten on every version row, so both views work without a second join.',
+      tags: ['scd', 'scd-type-6'],
+    },
     {
       kind: 'mcq',
       id: 'p4-m4q-grain',

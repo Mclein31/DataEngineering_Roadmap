@@ -106,3 +106,42 @@ export async function requestPersistentStorage(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Can this page save files for offline use? Needs the production build (the worker is only registered there),
+ * a secure context (HTTPS or localhost) and Cache Storage.
+ */
+export function offlineSupport(): { supported: boolean; reason: string } {
+  if (!import.meta.env.PROD) {
+    return {
+      supported: false,
+      reason: 'The development server does not register the offline worker. Run npm run build and npm run preview to try this.',
+    };
+  }
+  if (typeof window === 'undefined' || !window.isSecureContext) {
+    return { supported: false, reason: 'Offline use needs HTTPS or localhost; this address is neither.' };
+  }
+  if (!('serviceWorker' in navigator) || typeof caches === 'undefined') {
+    return { supported: false, reason: 'This browser has no service worker or Cache Storage support.' };
+  }
+  return { supported: true, reason: '' };
+}
+
+/**
+ * Resolve true once a service worker controls this page (it does after the first load has activated it),
+ * false if none does within `timeoutMs`.
+ */
+export async function serviceWorkerControls(timeoutMs = 5000): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
+  if (navigator.serviceWorker.controller) return true;
+  return new Promise<boolean>((resolve) => {
+    const done = (v: boolean) => {
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+      resolve(v);
+    };
+    const onChange = () => done(!!navigator.serviceWorker.controller);
+    const timer = setTimeout(() => done(!!navigator.serviceWorker.controller), timeoutMs);
+    navigator.serviceWorker.addEventListener('controllerchange', onChange);
+  });
+}

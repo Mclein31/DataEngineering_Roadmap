@@ -219,11 +219,67 @@ const examQuestions: Question[] = [
   {
     kind: 'mcq',
     id: 'p7-exam-q20',
-    prompt: 'On an 8 GB laptop you need an S3-compatible store for Terraform practice. Which is the lightest sensible option?',
-    options: ['A real AWS production account', 'MinIO in a container', 'A full Kubernetes cluster', 'A 16-node Spark cluster'],
+    prompt: 'A reviewer approved a `terraform plan` in a pull request. How do you make sure the later `apply` does exactly what was reviewed?',
+    options: [
+      'Run `terraform apply -auto-approve`; the plan will be the same',
+      'Save the plan with `terraform plan -out=tfplan` and later run `terraform apply tfplan`',
+      'Run `terraform refresh` first',
+      'Commit `terraform.tfstate` next to the code',
+    ],
     answer: 1,
-    explanation: 'MinIO uses roughly 150 MB of RAM and costs nothing; LocalStack is also free but heavier.',
-    tags: ['terraform-basics', 'docker-resource-limits'],
+    explanation: 'A saved plan file is applied as is. A plain `apply` makes a new plan against whatever the cloud looks like at that moment. Refresh does not freeze a plan, and state must never be committed to git.',
+    tags: ['terraform-plan', 'terraform-state'],
+  },
+  {
+    kind: 'mcq',
+    id: 'p7-exam-q21',
+    prompt: 'Which situation most clearly justifies an orchestrator over a cron entry or a systemd timer?',
+    options: [
+      'One idempotent script runs nightly on one VM and a failure emails its owner',
+      'Step 3 must not run when step 2 fails, and you must re-run from step 2 for one past date',
+      'The job must survive a reboot of the machine',
+      'You want the log lines to be coloured',
+    ],
+    answer: 1,
+    explanation: 'Failure-aware dependencies and partial per-date re-runs are what cron lacks. A single script needs no platform, and surviving a reboot is what a systemd timer with `Persistent=true` handles.',
+    tags: ['orchestration-choice', 'cron-vs-orchestrator'],
+  },
+  {
+    kind: 'mcq',
+    id: 'p7-exam-q22',
+    prompt: 'In a pipeline using the default `all_success` rule, `extract_a` fails after its last retry. `merge` depends on `extract_a` and `extract_b`, and `report_b` depends only on `extract_b`. What happens?',
+    options: [
+      '`merge` runs with partial data and `report_b` is skipped',
+      '`merge` is marked `upstream_failed` and never runs, while `report_b` still runs',
+      'Every remaining task is cancelled',
+      'Both `merge` and `report_b` are marked `upstream_failed`',
+    ],
+    answer: 1,
+    explanation: 'A task runs only if all its upstream tasks succeeded; otherwise it is `upstream_failed`. Independent branches are unaffected, which limits the blast radius of one bad source.',
+    tags: ['airflow-dags', 'orchestration-basics'],
+  },
+  {
+    kind: 'mcq',
+    id: 'p7-exam-q23',
+    prompt: 'Which OpenLineage run states are terminal (they end the run)? Select all that apply.',
+    options: ['`START`', '`COMPLETE`', '`ABORT`', '`FAIL`', '`RUNNING`'],
+    answer: [1, 2, 3],
+    explanation: 'The run cycle defines START, RUNNING, COMPLETE, ABORT, FAIL and OTHER. COMPLETE, ABORT and FAIL are terminal; START and RUNNING describe a run in progress.',
+    tags: ['openlineage', 'data-lineage'],
+  },
+  {
+    kind: 'mcq',
+    id: 'p7-exam-q24',
+    prompt: 'dbt reports a table as `shopflow.staging.orders` and a Python loader reports the same table as `staging.orders`. What is the consequence for the lineage graph?',
+    options: [
+      'Backends merge the two names automatically',
+      'The graph shows two unrelated datasets, so edges are missing and blast-radius results are incomplete',
+      'The OpenLineage client rejects the second event',
+      'Nothing; names are only labels',
+    ],
+    answer: 1,
+    explanation: 'A dataset is identified by namespace plus name. Different spellings are different datasets unless an alias (the Symlinks facet) says otherwise, so the graph is silently incomplete.',
+    tags: ['openlineage', 'data-lineage'],
   },
 ];
 
@@ -338,7 +394,7 @@ const phase: Phase = {
   description: md`
 Phases 1–6 taught you the building blocks: Linux, Python, SQL, modelling, big-data engines and the cloud. Phase 7 puts them together the way a working data team does.
 
-You will **package** pipelines in containers, **orchestrate** them with Apache Airflow 3, **transform** data with dbt, **protect** it with quality checks, contracts, structured logging and monitors, and **ship** it through CI/CD with Infrastructure as Code. Everything is designed to run on an 8 GB laptop with free tools (Docker/Colima, DuckDB or PostgreSQL, LocalStack/MinIO), and many exercises run directly in your browser so the key logic (schedulers, retries, ref() compilers, quality gates, plan simulators) is something you build and understand, not just configure.
+You will **package** pipelines in containers, **orchestrate** them with Apache Airflow 3, **transform** data with dbt, **protect** it with quality checks, contracts, structured logging and monitors, and **ship** it through CI/CD with Infrastructure as Code. Everything is designed to run on an 8 GB laptop with free tools (Docker/Colima, DuckDB or PostgreSQL, LocalStack, RustFS), and many exercises run directly in your browser so the key logic (schedulers, retries, ref() compilers, quality gates, plan simulators) is something you build and understand, not just configure.
 
 By the end you can read and write the files that run a modern pipeline: \`Dockerfile\`, \`compose.yaml\`, a DAG, a dbt project, a GitHub Actions workflow and a Terraform module.
 `,
@@ -347,10 +403,10 @@ By the end you can read and write the files that run a modern pipeline: \`Docker
     'Design idempotent, retry-safe Airflow DAGs with asset-based scheduling and backfills.',
     'Build layered dbt projects with tests, incremental models and snapshots.',
     'Implement data-quality gates, contracts, structured logging and monitors.',
-    'Create CI pipelines with GitHub Actions and manage infrastructure with Terraform against LocalStack/MinIO.',
+    'Create CI pipelines with GitHub Actions and manage infrastructure with Terraform against LocalStack.',
   ],
   prerequisites: ['p1-foundations', 'p2-python', 'p3-sql-databases', 'p4-de-fundamentals'],
-  estimatedHours: 45,
+  estimatedHours: 48,
   modules: [m1Containers, augmentAirflow(m2Airflow), augmentDbt(m3Dbt), augmentQuality(m4Quality), augmentCicd(m5CicdIac)],
   exam: { minutes: 60, passPercent: 70, questions: examQuestions, exercises: examExercises },
   requiredProjects: ['airflow-etl', 'dockerized-processing', 'data-quality-pipeline'],

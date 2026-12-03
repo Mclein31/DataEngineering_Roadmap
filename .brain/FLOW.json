@@ -160,7 +160,7 @@
    "label": "Phase, module and lesson pages",
    "kind": "screen",
    "layer": "frontend",
-   "detail": "9 phases, 40 modules, 146 lessons with text, callouts, inline quizzes and exercises; end-of-module check (pass 70 percent) and module assignment.",
+   "detail": "9 phases, 40 modules, 153 lessons with text, callouts, inline quizzes and exercises; end-of-module check (pass 70 percent) and module assignment.",
    "file": "academy/src/pages/LessonPage.tsx"
   },
   {
@@ -240,7 +240,7 @@
    "label": "Typed curriculum content",
    "kind": "config",
    "layer": "backend",
-   "detail": "Phases, projects and credentials as TypeScript objects typed by the fixed contract in types.ts; loaded as one lazy chunk (about 1.45 MB gzip).",
+   "detail": "Phases, projects and credentials as TypeScript objects typed by the fixed contract in types.ts; loaded as one lazy chunk (5.0 MB raw, about 1.63 MB gzip; kept as one chunk after measuring).",
    "file": "academy/src/content/index.ts"
   },
   {
@@ -264,7 +264,7 @@
    "label": "Python engine (Pyodide)",
    "kind": "service",
    "layer": "backend",
-   "detail": "Pyodide 0.27.2 in a Web Worker; virtual files, hard timeout, network blocked while learner code runs.",
+   "detail": "Pyodide 0.27.2 in a Web Worker; virtual files, hard timeout, network blocked while learner code runs; module-level asyncio.run is rewritten to await.",
    "file": "academy/src/engines/python/index.ts"
   },
   {
@@ -304,7 +304,7 @@
    "label": "Offline service worker",
    "kind": "service",
    "layer": "backend",
-   "detail": "Precaches the shell and caches hashed assets, PGlite files and the pinned Pyodide and Mermaid CDN files after first use.",
+   "detail": "Precaches the shell and caches hashed assets, PGlite files and the pinned Pyodide and Mermaid CDN files after first use or on request.",
    "file": "academy/public/sw.js"
   },
   {
@@ -312,7 +312,7 @@
    "label": "Content validator",
    "kind": "job",
    "layer": "backend",
-   "detail": "Grades every exercise and project autograde with the app's own graders: starter must fail, solution must score 1 (329 of 329 on 2026-12-03).",
+   "detail": "Grades every exercise and project autograde with the app's own graders: starter must fail, solution must score 1 (350 ok, 0 failed, 3 skipped of 353 on 2026-12-03; Python on host CPython).",
    "file": "academy/scripts/validate-content.ts"
   },
   {
@@ -338,6 +338,62 @@
    "layer": "external",
    "detail": "A progress snapshot on disk (File System Access API in Chromium, Export or Import in any browser) moved between the Mac and the Linux laptop.",
    "file": ""
+  },
+  {
+   "id": "job.validate.pyodide",
+   "label": "Pyodide validator",
+   "kind": "job",
+   "layer": "backend",
+   "detail": "Grades all 151 Python items on Pyodide 0.27.2 in Node, the runtime learners use; the authority for Python (151 of 151 on 2026-12-03, about 12 s).",
+   "file": "academy/scripts/validate-pyodide.ts"
+  },
+  {
+   "id": "job.e2e",
+   "label": "Browser e2e tests",
+   "kind": "job",
+   "layer": "backend",
+   "detail": "Playwright on Chromium against the production build: SQL timeout and recovery, session LRU notice, IndexedDB playground, Pyodide run and timeout, CLI, offline reload (11 of 11).",
+   "file": "academy/e2e/sql.spec.ts"
+  },
+  {
+   "id": "app.offline",
+   "label": "Offline priming panel",
+   "kind": "component",
+   "layer": "frontend",
+   "detail": "Profile, Settings, Offline use: shows plan and sizes, downloads about 53 MB (about 210 MB stored) and verifies 157 files in Cache Storage.",
+   "file": "academy/src/pwa/OfflinePanel.tsx"
+  },
+  {
+   "id": "svc.offline",
+   "label": "Offline priming logic",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Fetches the pinned CDN files and app assets into Cache Storage and checks them.",
+   "file": "academy/src/pwa/offline.ts"
+  },
+  {
+   "id": "svc.asyncrewrite",
+   "label": "asyncio rewrite",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Rewrites a module-level asyncio.run(...) to await so asyncio and Pydantic examples can be graded in Pyodide.",
+   "file": "academy/src/engines/python/asyncRewrite.ts"
+  },
+  {
+   "id": "doc.audit4",
+   "label": "Phase 4 audit",
+   "kind": "config",
+   "layer": "backend",
+   "detail": "Audit of Phase 4 against the blueprint: 3 new lessons, 85 of 86 links return 200.",
+   "file": "academy/research/AUDIT_P4.md"
+  },
+  {
+   "id": "doc.storage",
+   "label": "Storage status record",
+   "kind": "config",
+   "layer": "backend",
+   "detail": "Dated check of MinIO (archived, source only) and the choice of RustFS 1.0.7 as the single local S3 store.",
+   "file": "academy/research/STORAGE_STATUS.md"
   }
  ],
  "edges": [
@@ -675,6 +731,71 @@
    "from": "job.validate",
    "to": "svc.cli",
    "label": "grades with"
+  },
+  {
+   "from": "job.validate.pyodide",
+   "to": "cfg.content",
+   "label": "checks every Python item"
+  },
+  {
+   "from": "job.validate.pyodide",
+   "to": "svc.python",
+   "label": "grades on real runtime"
+  },
+  {
+   "from": "job.e2e",
+   "to": "svc.sql",
+   "label": "timeout and recovery"
+  },
+  {
+   "from": "job.e2e",
+   "to": "svc.python",
+   "label": "run and timeout"
+  },
+  {
+   "from": "job.e2e",
+   "to": "svc.cli",
+   "label": "shell"
+  },
+  {
+   "from": "job.e2e",
+   "to": "svc.sw",
+   "label": "offline reload"
+  },
+  {
+   "from": "app.profile",
+   "to": "app.offline",
+   "label": "offline use"
+  },
+  {
+   "from": "app.offline",
+   "to": "svc.offline",
+   "label": "make available offline"
+  },
+  {
+   "from": "svc.offline",
+   "to": "svc.sw",
+   "label": "fills caches"
+  },
+  {
+   "from": "svc.offline",
+   "to": "ext.cdn",
+   "label": "prefetches pinned files"
+  },
+  {
+   "from": "svc.python",
+   "to": "svc.asyncrewrite",
+   "label": "rewrites asyncio.run"
+  },
+  {
+   "from": "doc.audit4",
+   "to": "cfg.content",
+   "label": "drove Phase 4 changes"
+  },
+  {
+   "from": "doc.storage",
+   "to": "cfg.content",
+   "label": "RustFS replaces MinIO"
   }
  ],
  "flows": [
@@ -753,6 +874,25 @@
     "app.profile",
     "svc.sync",
     "ext.syncfile"
+   ]
+  },
+  {
+   "name": "Academy: make available offline",
+   "steps": [
+    "learner",
+    "app.dashboard",
+    "app.profile",
+    "app.offline",
+    "svc.offline",
+    "svc.sw"
+   ]
+  },
+  {
+   "name": "Academy: validate content before release",
+   "steps": [
+    "job.validate",
+    "job.validate.pyodide",
+    "job.e2e"
    ]
   }
  ]

@@ -553,7 +553,26 @@ CREATE POLICY analyst_region_insert ON regional_orders
    - Any role with the \`SUPERUSER\` or \`BYPASSRLS\` attribute **always** bypasses RLS.
    - The **table owner** also bypasses RLS unless you run \`ALTER TABLE ... FORCE ROW LEVEL SECURITY;\` (note: even \`FORCE\` never restricts a PostgreSQL superuser!).
 
-### Performance Trap: Indexing Your RLS Predicates
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p8-m3-l2-q2',
+              prompt:
+                'Running `ALTER TABLE orders FORCE ROW LEVEL SECURITY;` forces even the PostgreSQL `postgres` superuser to obey RLS policies.',
+              answer: false,
+              explanation:
+                'False. `FORCE ROW LEVEL SECURITY` forces the *table owner* (when non-superuser) to obey RLS, but PostgreSQL superusers and roles with `BYPASSRLS` ALWAYS bypass RLS. That is why production apps must never connect as a superuser.',
+              tags: ['postgres-rls', 'security'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Performance Trap: Indexing Your RLS Predicates
 
 Because PostgreSQL injects your RLS \`USING\` predicate into the \`WHERE\` clause of every query (\`EXPLAIN SELECT * FROM regional_orders\` shows \`Filter: (region = current_setting('app.region', true))\`), RLS policies on multi-million-row tables **must be backed by B-Tree indexes** on the tenant/region key (e.g., \`CREATE INDEX ON regional_orders (region, order_ts)\`). Without that index, every single-tenant dashboard query degrades into a full sequential scan!
 
@@ -576,19 +595,7 @@ AND (amount > 100)
 
 **When NOT to use PostgreSQL RLS:** If every tenant needs completely separate physical backups, custom table schemas, or sovereign country residency (e.g., EU data legally forbidden from US disks), use **database-per-tenant (Silo)** rather than row-level filtering inside one shared table — RLS isolates query results logically across database roles, not physical storage volumes, encryption keys, or backup snapshots.
 
-### Honest Note on PGlite (In-Browser PostgreSQL) vs. Production PostgreSQL
-
-This academy runs **real PostgreSQL compiled to WebAssembly (PGlite 0.6.1, which reports PostgreSQL 19)** right inside your browser tab. Because PGlite is a single-connection embedded engine, every session starts logged in as the **\`postgres\` superuser**.
-
-- Because \`postgres\` is a superuser, running \`SELECT * FROM regional_orders\` directly as \`postgres\` will **always bypass RLS** — even if your RLS policy is 100% correct!
-- **How we test RLS authentically in PGlite:** We create real non-superuser roles (\`CREATE ROLE regional_analyst NOLOGIN;\`), grant them exact privileges, and switch into them with \`SET ROLE regional_analyst;\` (and switch back with \`RESET ROLE;\`). Inside \`SET ROLE regional_analyst;\`, PostgreSQL enforces every \`GRANT\`, \`REVOKE\`, and RLS policy identically to a production server!
-- **What’s different in production:** Application services and analysts connect using dedicated **\`LOGIN NOBYPASSRLS\`** roles (never \`postgres\`!), and behind connection poolers like **PgBouncer (transaction pooling mode)** you MUST use \`SET LOCAL app.region = 'EMEA'\` (or \`set_config('app.region', 'EMEA', true)\`) inside a transaction — never session-level \`SET\` — otherwise Tenant A’s region variable leaks onto Tenant B’s next pooled query!`,
-        },
-        {
-          type: 'callout',
-          tone: 'mistake',
-          title: 'The Connection Pooler Session-Variable Leak',
-          md: 'Using session-level `SET app.region = \'EMEA\'` behind PgBouncer in transaction-pooling mode is a notorious multi-tenant data breach vulnerability: the next HTTP request from an APAC user can inherit the previous request’s pooled connection and `app.region`! Always bind tenant context to the current transaction with `SELECT set_config(\'app.region\', \'EMEA\', true)` (`is_local = true`).',
+`,
         },
         {
           type: 'quiz',
@@ -609,17 +616,23 @@ This academy runs **real PostgreSQL compiled to WebAssembly (PGlite 0.6.1, which
                 'PostgreSQL combines PERMISSIVE policies with `OR`, and combines RESTRICTIVE policies with `AND` against the permissive result. Therefore a row must match Policy A (`region = \'EMEA\'`) AND Policy B (`is_gdpr_erased = false`).',
               tags: ['postgres-rls', 'access-control'],
             },
-            {
-              kind: 'truefalse',
-              id: 'p8-m3-l2-q2',
-              prompt:
-                'Running `ALTER TABLE orders FORCE ROW LEVEL SECURITY;` forces even the PostgreSQL `postgres` superuser to obey RLS policies.',
-              answer: false,
-              explanation:
-                'False. `FORCE ROW LEVEL SECURITY` forces the *table owner* (when non-superuser) to obey RLS, but PostgreSQL superusers and roles with `BYPASSRLS` ALWAYS bypass RLS. That is why production apps must never connect as a superuser.',
-              tags: ['postgres-rls', 'security'],
-            },
           ],
+        },
+        {
+          type: 'text',
+          md: `### Honest Note on PGlite (In-Browser PostgreSQL) vs. Production PostgreSQL
+
+This academy runs **real PostgreSQL compiled to WebAssembly (PGlite 0.6.1, which reports PostgreSQL 19)** right inside your browser tab. Because PGlite is a single-connection embedded engine, every session starts logged in as the **\`postgres\` superuser**.
+
+- Because \`postgres\` is a superuser, running \`SELECT * FROM regional_orders\` directly as \`postgres\` will **always bypass RLS** — even if your RLS policy is 100% correct!
+- **How we test RLS authentically in PGlite:** We create real non-superuser roles (\`CREATE ROLE regional_analyst NOLOGIN;\`), grant them exact privileges, and switch into them with \`SET ROLE regional_analyst;\` (and switch back with \`RESET ROLE;\`). Inside \`SET ROLE regional_analyst;\`, PostgreSQL enforces every \`GRANT\`, \`REVOKE\`, and RLS policy identically to a production server!
+- **What’s different in production:** Application services and analysts connect using dedicated **\`LOGIN NOBYPASSRLS\`** roles (never \`postgres\`!), and behind connection poolers like **PgBouncer (transaction pooling mode)** you MUST use \`SET LOCAL app.region = 'EMEA'\` (or \`set_config('app.region', 'EMEA', true)\`) inside a transaction — never session-level \`SET\` — otherwise Tenant A’s region variable leaks onto Tenant B’s next pooled query!`,
+        },
+        {
+          type: 'callout',
+          tone: 'mistake',
+          title: 'The Connection Pooler Session-Variable Leak',
+          md: 'Using session-level `SET app.region = \'EMEA\'` behind PgBouncer in transaction-pooling mode is a notorious multi-tenant data breach vulnerability: the next HTTP request from an APAC user can inherit the previous request’s pooled connection and `app.region`! Always bind tenant context to the current transaction with `SELECT set_config(\'app.region\', \'EMEA\', true)` (`is_local = true`).',
         },
         {
           type: 'exercise',
@@ -1503,6 +1516,48 @@ assert res["exposed_file_count"] == 5, f"Expected 5 exposed files, got {res['exp
       explanation:
         'SSE-KMS enforces separation of duties: reading encrypted objects requires `kms:Decrypt` permission in addition to `s3:GetObject`.',
       tags: ['kms-encryption', 'iam'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m3-q13',
+      prompt:
+        'Northstar considers refreshing a full 2 TB shipment history to a partner on another cloud every day, instead of sharing it zero-copy. At about $0.02 per GB of cross-cloud egress, what does the full daily refresh cost in transfer per 30-day month, and what is the zero-copy alternative\'s transfer cost driven by?',
+      options: [
+        'About $12 per month; zero-copy transfer is driven by how many tables the share contains',
+        'About $1,200 per month (2,000 GB x 30 x $0.02); zero-copy transfer is driven only by the bytes the consumer actually reads',
+        'About $1,200 per month; zero-copy sharing costs the same because the data still moves in full',
+        'Nothing, because egress is only charged for uploads',
+      ],
+      answer: 1,
+      explanation:
+        '2 TB is roughly 2,000 GB; 2,000 x 30 x $0.02 = $1,200. A zero-copy share moves only what the consumer queries (for example about 100 GB a month = about $2), plus the consumer\'s own compute. The other options miscalculate or ignore that reads, not table count, drive the cost.',
+      tags: ['data-sharing', 'finops', 'egress'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m3-q14',
+      prompt:
+        'An Iceberg table is registered in two catalogs, and both Spark jobs (one per catalog) commit to it. Occasionally one team\'s commit overwrites the other\'s. What is the right fix?',
+      options: [
+        'Increase the snapshot retention period',
+        'Declare one catalog the single system of record for writes and make the other a read-only federated view',
+        'Convert the table to CSV so the writers never conflict',
+        'Give both teams the same S3 access key',
+      ],
+      answer: 1,
+      explanation:
+        'Atomic commits depend on one place holding the metadata pointer. Two writers through two catalogs bypass each other\'s concurrency control. Federation is for reads; writes need one owner.',
+      tags: ['catalog-federation', 'iceberg-rest'],
+    },
+    {
+      kind: 'truefalse',
+      id: 'p8-m3-q15',
+      prompt:
+        'After you remove a recipient from a Delta Sharing share, pre-signed file URLs that were already issued to them stop working at the same instant.',
+      answer: false,
+      explanation:
+        'False. A pre-signed URL stays valid until it expires, so there is a revocation window equal to the URL lifetime. Keep that lifetime short (minutes to an hour) and test revocation with a negative check.',
+      tags: ['data-sharing', 'revocation'],
     },
   ],
   assignment: {

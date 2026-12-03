@@ -65,11 +65,75 @@ Every strong Data Engineering bullet answers three questions in **under 30 words
 | *"Built a personal data engineering project on GitHub."* *(Junior/Portfolio)* | *"Architected an end-to-end cloud lakehouse (Kafka KRaft, PySpark, Apache Iceberg, Terraform) processing 10k simulated events/sec locally with 88% pytest coverage and OpenLineage column tracking."* |
 | *"Helped clean spreadsheets as a business analyst."* *(Career-Changer)* | *"Automated weekly 400k-row CSV reconciliation across 6 regional sheets using Python and DuckDB, cutting manual reporting effort from 6 hours/week to 45 seconds with automated balance checks."* |
 
-**Golden Rule on Honesty:** Never invent fake company metrics! For portfolio projects, state honest, **verifiable benchmark numbers** you actually measured (e.g., *"benchmarked at 10,000 events/sec in Docker"*, *"reduces 500 MB JSONL parsing peak RAM from 2.1 GB to 38 MB via streaming generators"*, *"92% pytest coverage + 18 dbt contract tests"*). Interviewers will ask *"How did you measure that?"* — and honest benchmarks turn that question into an instant win.
+### A Bullet Gets Strong in Three Passes
 
----
+Most weak bullets are not wrong, only unfinished. Watch one improve:
 
-## Strategic Skills Grouping & Punchy 2-Line Summary
+| Pass | Bullet | What an interviewer can still ask |
+| :--- | :--- | :--- |
+| 1 | *"Improved the nightly sales pipeline."* | Improved how, by how much, on what? (Nothing to hold on to) |
+| 2 | *"Cut nightly sales pipeline runtime from 5.5h to 40m."* | Good outcome, but *how*, and on how much data? |
+| 3 | *"Cut a 12M-row nightly sales load from 5.5h to 40m, replacing full reloads with an incremental dbt model (3-day lookback) on PostgreSQL and Airflow."* | Specific enough that the next question is a real conversation about incremental design |
+
+Pass 2 adds the **outcome**, pass 3 adds the **mechanism and scale**. The mechanism matters most: it is the part nobody can copy from a template, and it is the thread an interviewer pulls ("why a 3-day lookback?") to find out whether you did the work.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m4-l1-q1',
+              prompt:
+                'Which resume bullet best follows the **Impact + Scale + Tech** formula for a Data Engineering role?',
+              options: [
+                'Responsible for helping the team maintain SQL scripts and Python pipelines every day.',
+                'Used Kafka, Spark, Flink, Snowflake, BigQuery, Airflow, dbt, Docker, and Kubernetes for data engineering.',
+                'Replaced full-table nightly refreshes with idempotent `MERGE` incremental loads in dbt and PostgreSQL across 40M order rows, cutting refresh time from 90m to 8m and reducing compute spend by 42%.',
+                'Passionate about big data and eager to learn distributed systems in a fast-paced team.',
+              ],
+              answer: 2,
+              explanation:
+                'Option C starts with a crisp engineering action verb, names the scale (40M rows), quantifies two outcomes (90m -> 8m runtime and 42% cost drop), and grounds them in concrete technology (dbt, PostgreSQL, idempotent MERGE).',
+              tags: ['resume-craft'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `**Golden Rule on Honesty:** Never invent fake company metrics! For portfolio projects, state honest, **verifiable benchmark numbers** you actually measured (e.g., *"benchmarked at 10,000 events/sec in Docker"*, *"reduces 500 MB JSONL parsing peak RAM from 2.1 GB to 38 MB via streaming generators"*, *"92% pytest coverage + 18 dbt contract tests"*). Interviewers will ask *"How did you measure that?"* — and honest benchmarks turn that question into an instant win.
+
+### Where Honest Numbers Come From (Even Without a Production Job)
+
+"I do not have metrics" is almost always "I never looked". Each claim has a place to read it from, and for a portfolio project you can generate the same evidence on purpose:
+
+| You want to claim | Where the real number lives |
+| :--- | :--- |
+| Runtime before/after | Orchestrator run history (task durations over the last 30 runs, so you quote a median, not your best run); for SQL, \`EXPLAIN (ANALYZE, BUFFERS)\` timings |
+| Data volume | \`SELECT COUNT(*)\`, \`pg_total_relation_size('table')\`, or the file sizes in object storage |
+| Cost | The warehouse's own billing or query-history views (credits or bytes billed per day before vs. after) |
+| Reliability | Incident or pager history: failed runs or late deliveries per quarter, before vs. after the change |
+| Adoption / impact | Number of dashboards, downstream models or teams reading the table; hours of manual work removed |
+
+Three rules keep the numbers defensible. **Mark estimates as estimates** (\`~35%\`, "about 6 hours/week") instead of rounding up. **Say what the baseline was**: "cut by 40%" means nothing unless you can say 40% of what, measured how. **Use relative change for confidential figures**: if your employer's revenue or customer counts are private, "reduced compute cost by 35%" is shareable where "$41,200/month" is not.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p9-m4-l1-q2',
+              prompt:
+                'If you do not yet have formal Data Engineer work experience, you should benchmark your portfolio projects honestly (e.g., throughput, RAM reduction, test coverage) rather than leaving bullets unquantified or inventing fake production numbers.',
+              answer: true,
+              explanation:
+                'True. Real measured engineering benchmarks (peak RAM reduction with generators, rows/sec throughput, automated test counts) demonstrate engineering rigor and stand up confidently to follow-up interview probing.',
+              tags: ['resume-craft', 'portfolio-credibility'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Strategic Skills Grouping & Punchy 2-Line Summary
 
 ### Stop Writing Buzzword Summaries
 - **Bad:** *"Passionate, results-driven team player seeking a challenging opportunity to leverage my synergy and data skills."*
@@ -87,6 +151,7 @@ Only list tools you can confidently write code or explain architecture trade-off
 - **One page** for 0–6 years of experience (two pages max only for 7+ years of deep relevant experience).
 - **Single-column layout** (no multi-column tables, skill-bar graphics, icons, or headshots that scramble ATS text parsers).
 - **Clickable top-bar links:** GitHub profile, LinkedIn, email, city/timezone — make your flagship \`production-platform\` repo one click away.
+- **Test what the parser sees:** export a text-based PDF (not a scan or screenshot), open it, select all, and paste into a plain-text editor. If columns interleave, dates detach from jobs, or bullets turn into odd symbols, an ATS will read it the same way. This two-minute check catches more problems than any "ATS score" website.
 
 ---
 
@@ -135,37 +200,6 @@ Keep one master resume and maintain **2 lightweight variants** by swapping only 
           tone: 'mistake',
           title: 'Common Trap: Listing Tools You Cannot Defend on a Whiteboard',
           md: `Every keyword on your resume is an explicit invitation for the interviewer to grill you on it. If you list \`Kubernetes\` or \`Apache Flink\` because you skimmed a blog post, a 60-second probe will expose the gap and undermine trust in everything else you *do* know deeply. Keep your skills list 100% honest and sharp.`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m4-l1-q1',
-              prompt:
-                'Which resume bullet best follows the **Impact + Scale + Tech** formula for a Data Engineering role?',
-              options: [
-                'Responsible for helping the team maintain SQL scripts and Python pipelines every day.',
-                'Used Kafka, Spark, Flink, Snowflake, BigQuery, Airflow, dbt, Docker, and Kubernetes for data engineering.',
-                'Replaced full-table nightly refreshes with idempotent `MERGE` incremental loads in dbt and PostgreSQL across 40M order rows, cutting refresh time from 90m to 8m and reducing compute spend by 42%.',
-                'Passionate about big data and eager to learn distributed systems in a fast-paced team.',
-              ],
-              answer: 2,
-              explanation:
-                'Option C starts with a crisp engineering action verb, names the scale (40M rows), quantifies two outcomes (90m -> 8m runtime and 42% cost drop), and grounds them in concrete technology (dbt, PostgreSQL, idempotent MERGE).',
-              tags: ['resume-craft'],
-            },
-            {
-              kind: 'truefalse',
-              id: 'p9-m4-l1-q2',
-              prompt:
-                'If you do not yet have formal Data Engineer work experience, you should benchmark your portfolio projects honestly (e.g., throughput, RAM reduction, test coverage) rather than leaving bullets unquantified or inventing fake production numbers.',
-              answer: true,
-              explanation:
-                'True. Real measured engineering benchmarks (peak RAM reduction with generators, rows/sec throughput, automated test counts) demonstrate engineering rigor and stand up confidently to follow-up interview probing.',
-              tags: ['resume-craft', 'portfolio-credibility'],
-            },
-          ],
         },
         {
           type: 'exercise',
@@ -292,6 +326,11 @@ assert res["avg_score"] == 2.0`,
           url: 'https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme',
           publisher: 'GitHub',
         },
+        {
+          title: 'PostgreSQL Documentation — Using EXPLAIN (ANALYZE, BUFFERS)',
+          url: 'https://www.postgresql.org/docs/current/using-explain.html',
+          publisher: 'PostgreSQL Global Development Group',
+        },
       ],
     },
 
@@ -334,11 +373,32 @@ flowchart LR
     R --> L["Lesson / Prevention (15s / 10%)\nSystemic guardrail installed"]
 \`\`\`
 
-Spend **half your speaking time on Action** — that is where your real engineering depth shines!
-
----
-
-## Five High-Leverage Data Engineering STAR+L Blueprints
+Spend **half your speaking time on Action** — that is where your real engineering depth shines!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m4-l2-q2',
+              prompt:
+                'In a 2.5-minute STAR+L behavioral answer, which section should receive the **largest share (~50%)** of your speaking time?',
+              options: [
+                'Situation (background history of the company)',
+                'Action (your specific diagnostic steps, design trade-offs, and technical implementation)',
+                'Listing every team member\'s job title',
+                'Apologies for minor imperfections',
+              ],
+              answer: 1,
+              explanation:
+                'Spending too long on Situation leaves no time for the concrete technical actions that actually prove your engineering level. Keep Situation/Task tight (~25% combined) and dedicate ~50% to YOUR Actions.',
+              tags: ['behavioral-star'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Five High-Leverage Data Engineering STAR+L Blueprints
 
 Prepare **5 modular stories** in your own words (drawn from your jobs, internships, or deep bugs you debugged in your Academy projects) — almost every behavioral prompt maps onto one of these five:
 
@@ -427,22 +487,6 @@ You do **not** need 30 memorized answers — your **5 modular STAR+L stories** c
               explanation:
                 'Blameless engineering maturity focuses on rapid containment, verifiable personal ownership ("I"), measurable recovery, and permanent systemic prevention (contracts + DLQs) rather than blaming colleagues.',
               tags: ['behavioral-star', 'postmortem-culture'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p9-m4-l2-q2',
-              prompt:
-                'In a 2.5-minute STAR+L behavioral answer, which section should receive the **largest share (~50%)** of your speaking time?',
-              options: [
-                'Situation (background history of the company)',
-                'Action (your specific diagnostic steps, design trade-offs, and technical implementation)',
-                'Listing every team member\'s job title',
-                'Apologies for minor imperfections',
-              ],
-              answer: 1,
-              explanation:
-                'Spending too long on Situation leaves no time for the concrete technical actions that actually prove your engineering level. Keep Situation/Task tight (~25% combined) and dedicate ~50% to YOUR Actions.',
-              tags: ['behavioral-star'],
             },
           ],
         },
@@ -952,9 +996,32 @@ Once your portfolio is live and you have scanned 20–30 local Data Engineer job
 | **Microsoft Fabric Data Engineer Associate (\`DP-700\`)** | **$165** | KQL Eventhouses, Fabric Capacity Metrics app, Dataflows Gen2, Purview DLP | Enterprise Microsoft / Power BI shops |
 | **Snowflake SnowPro Core (\`COF-C03\`)** | **$175** | Snowflake SQL, RBAC, Time Travel, Snowpipe, Iceberg tables, account usage views | Modern Data Stack (Snowflake + dbt) |
 | **Google Cloud Professional Data Engineer (\`PDE\`)** | **$200** | Apache Beam SDK, Spanner/Bigtable design, Dataplex, BigQuery ML, Looker | GCP-native startups, ad-tech, retail |
-| **Databricks Certified Data Engineer Associate** | **$200** | Updated 7-domain blueprint: Auto Loader, Lakeflow Jobs/Declarative Pipelines, DABs CI/CD (10%), Unity Catalog | Enterprise Lakehouse & Spark/AI teams |
-
-### Optimal Budget-Conscious Path (Total ≤ $220.50!)
+| **Databricks Certified Data Engineer Associate** | **$200** | Updated 7-domain blueprint: Auto Loader, Lakeflow Jobs/Declarative Pipelines, DABs CI/CD (10%), Unity Catalog | Enterprise Lakehouse & Spark/AI teams |`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m4-l4-cert-q4',
+              prompt:
+                'Why does the Databricks Certified Data Engineer Associate exam require more than basic PySpark DataFrame knowledge in 2026?',
+              options: [
+                'It dropped Spark completely in favor of Excel',
+                'Its updated 7-domain blueprint explicitly tests Lakeflow Jobs & Declarative Pipelines, Auto Loader, Unity Catalog governance (15%), and CI/CD with Databricks Asset Bundles (10%)',
+                'It only tests legacy Hadoop MapReduce',
+                'It requires passing AWS DEA-C01 first',
+              ],
+              answer: 1,
+              explanation:
+                'Databricks modernized the Associate exam to test production DataOps workflows: Lakeflow Jobs/Declarative Pipelines, Auto Loader (`cloudFiles`), Databricks Asset Bundles (`databricks.yml`), and Unity Catalog.',
+              tags: ['certification-strategy', 'databricks'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Optimal Budget-Conscious Path (Total ≤ $220.50!)
 1. **Month 1–5 ($0):** Ship your portfolio projects + collect free verified badges (\`LFS101\`, \`dbt Fundamentals\`, \`Snowflake Badges 1 & 5\`, \`Databricks Fundamentals\`, \`Confluent Kafka\`, \`Google Skills BigQuery\`).
 2. **Month 6 ($70.50):** Pass **HashiCorp Terraform Associate (004)** right after completing Phase 7 IaC.
 3. **Month 7 ($150–$200):** Pass **one** primary cloud exam matching your target job postings — **AWS DEA-C01 ($150)**, **Microsoft DP-700 ($165)**, or **GCP PDE ($200)**! *(Bonus: passing any AWS exam grants a **50% off voucher** toward your next AWS exam!)*
@@ -972,9 +1039,32 @@ Outdated YouTube playlists and blog posts still recommend retired exams. Always 
 | **AWS Data Analytics Specialty (\`DAS-C01\`) & Database Specialty (\`DBS-C01\`)** | **Retired April 2024** | **AWS Certified Data Engineer – Associate (\`DEA-C01\`)** |
 | **HashiCorp Terraform Associate \`003\`** | **Retired** | **Terraform Associate \`004\`** |
 | **CompTIA Data+ \`DA0-001\`** | **Retired** | **CompTIA Data+ V2 \`DA0-002\`** |
-| **Microsoft Applied Skills: Fabric Lakehouse / Fabric Data Warehouse** | **Retired Jan / Jun 2026** (lab credentials ended) | **Applied Skills: Fabric Real-Time Intelligence** or **DP-700** |
-
-### Resume Hygiene for Credentials
+| **Microsoft Applied Skills: Fabric Lakehouse / Fabric Data Warehouse** | **Retired Jan / Jun 2026** (lab credentials ended) | **Applied Skills: Fabric Real-Time Intelligence** or **DP-700** |`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m4-l4-cert-q3',
+              prompt:
+                'Which list contains ONLY **active 2026** Data Engineering certification exam codes (zero retired exams)?',
+              options: [
+                'Microsoft DP-203, Snowflake COF-C02, AWS DAS-C01',
+                'AWS DEA-C01, Microsoft DP-700, Snowflake COF-C03, HashiCorp Terraform Associate 004',
+                'HashiCorp Terraform 003, CompTIA DA0-001, AWS DBS-C01',
+                'Microsoft DP-203, AWS DEA-C01, Snowflake COF-C02',
+              ],
+              answer: 1,
+              explanation:
+                'DP-203 (replaced by DP-700), COF-C02 (replaced by COF-C03), DAS-C01/DBS-C01 (replaced by DEA-C01), Terraform 003 (replaced by 004), and DA0-001 (replaced by DA0-002) are all retired.',
+              tags: ['certification-strategy'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Resume Hygiene for Credentials
 - List **only active, verified credentials** (with exact exam code and year, e.g., \`AWS Certified Data Engineer – Associate (DEA-C01), 2026\`).
 - Cap your resume Certifications block to your **top 2–4 highest-signal credentials** — pasting 14 introductory course completion certificates dilutes your flagship projects and signals junior padding!
 
@@ -1004,43 +1094,6 @@ Because the Academy already covers **65%–85%** of the conceptual core for AWS 
           tone: 'warning',
           title: 'Always Check Official Issuer Pages for Current Fees & Blueprint Versions',
           md: 'Cloud vendors periodically update exam codes, domain weights (e.g., Databricks adding a dedicated 10% CI/CD DABs domain and Lakeflow), and pricing. Before buying any voucher, inspect the official certification guide linked in the Academy Credentials directory and confirm you are studying the active exam version.',
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m4-l4-cert-q3',
-              prompt:
-                'Which list contains ONLY **active 2026** Data Engineering certification exam codes (zero retired exams)?',
-              options: [
-                'Microsoft DP-203, Snowflake COF-C02, AWS DAS-C01',
-                'AWS DEA-C01, Microsoft DP-700, Snowflake COF-C03, HashiCorp Terraform Associate 004',
-                'HashiCorp Terraform 003, CompTIA DA0-001, AWS DBS-C01',
-                'Microsoft DP-203, AWS DEA-C01, Snowflake COF-C02',
-              ],
-              answer: 1,
-              explanation:
-                'DP-203 (replaced by DP-700), COF-C02 (replaced by COF-C03), DAS-C01/DBS-C01 (replaced by DEA-C01), Terraform 003 (replaced by 004), and DA0-001 (replaced by DA0-002) are all retired.',
-              tags: ['certification-strategy'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p9-m4-l4-cert-q4',
-              prompt:
-                'Why does the Databricks Certified Data Engineer Associate exam require more than basic PySpark DataFrame knowledge in 2026?',
-              options: [
-                'It dropped Spark completely in favor of Excel',
-                'Its updated 7-domain blueprint explicitly tests Lakeflow Jobs & Declarative Pipelines, Auto Loader, Unity Catalog governance (15%), and CI/CD with Databricks Asset Bundles (10%)',
-                'It only tests legacy Hadoop MapReduce',
-                'It requires passing AWS DEA-C01 first',
-              ],
-              answer: 1,
-              explanation:
-                'Databricks modernized the Associate exam to test production DataOps workflows: Lakeflow Jobs/Declarative Pipelines, Auto Loader (`cloudFiles`), Databricks Asset Bundles (`databricks.yml`), and Unity Catalog.',
-              tags: ['certification-strategy', 'databricks'],
-            },
-          ],
         },
         {
           type: 'exercise',

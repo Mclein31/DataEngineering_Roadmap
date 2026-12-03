@@ -9,7 +9,7 @@ export const m2LakehouseArchitecture: Module = {
     'Explain why raw Hive-style Parquet data lakes fail ACID guarantees and slow down query planning at scale.',
     'Trace Apache Iceberg’s 5-layer metadata tree, hidden partitioning, partition evolution, v2 delete files vs. v3 binary deletion vectors and row lineage, and snapshot maintenance.',
     'Reconstruct table state from a Delta Lake transaction log, compare Z-ORDER with Liquid Clustering, explain Delta UniForm and Apache Hudi, and choose the right format for a given ecosystem.',
-    'Operate a local Iceberg lakehouse on macOS or Linux (8 GB RAM friendly) using DuckDB, PyIceberg, MinIO, and an Iceberg REST Catalog (such as Apache Polaris).',
+    'Operate a local Iceberg lakehouse on macOS or Linux (8 GB RAM friendly) using DuckDB, PyIceberg, RustFS (a local S3 store), and an Iceberg REST Catalog (such as Apache Polaris).',
   ],
   lessons: [
     {
@@ -63,7 +63,7 @@ flowchart TD
 2. **Table Metadata File (\`vN.metadata.json\`):** JSON document storing table UUID, format version (\`1\`, \`2\`, or \`3\`), schema history (columns tracked by immutable **integer field IDs**, so renaming a column is an instant metadata-only operation!), partition specs, sort orders, the full **snapshot list**, \`current-snapshot-id\`, and named branches/tags (\`refs\`).
 3. **Manifest List (\`snap-<id>.avro\`):** One file per snapshot. Lists every Manifest File belonging to that snapshot, along with **partition-value lower/upper summary bounds** so engines skip whole manifest files immediately.
 4. **Manifest File (\`*-m0.avro\`):** Lists individual Parquet data files (and delete files), including **per-column lower/upper bounds, null counts, and row counts**. Engines prune files **without ever calling S3 \`LIST\` or reading a single Parquet footer**!
-5. **Data Files (Parquet / ORC / Avro):** Immutable columnar files on S3/GCS/MinIO. Because old snapshots still point to old data files, **readers never block writers and writers never block readers (Snapshot Isolation)**.
+5. **Data Files (Parquet / ORC / Avro):** Immutable columnar files on S3/GCS/Azure or a local S3 store such as RustFS. Because old snapshots still point to old data files, **readers never block writers and writers never block readers (Snapshot Isolation)**.
 
 ### Time Travel, Rollback & Write-Audit-Publish (WAP)
 
@@ -629,7 +629,7 @@ ALTER TABLE northstar.orders SET TBLPROPERTIES (
 
 \`\`\`mermaid
 flowchart LR
-    Writer["Delta / Spark Writer"] -->|"Writes Parquet ONCE + _delta_log"| S3["Shared Parquet Data Files (S3 / MinIO)"]
+    Writer["Delta / Spark Writer"] -->|"Writes Parquet ONCE + _delta_log"| S3["Shared Parquet Data Files (S3 / RustFS)"]
     Writer -->|"Async metadata translation"| IceMeta["Generated Iceberg metadata.json + manifests"]
     S3 --> DeltaRead["Delta Readers (Spark / Databricks)"]
     IceMeta --> IceRead["Iceberg Readers (Snowflake / Trino / DuckDB) [READ-ONLY]"]
@@ -900,13 +900,13 @@ assert vac_strict["deletable_files"] == ["part-001.parquet"] and vac_strict["rec
       id: 'p8-m2-l3-catalogs-local-lakehouse',
       title: 'Open Table Catalogs (REST, Polaris, Unity, Glue) & Local Lakehouse Practice',
       summary:
-        'Unify multi-engine discovery, atomic commits, and credential vending with Iceberg REST Catalogs (Polaris, Glue, Unity, Nessie), and run a zero-cost local lakehouse with PyIceberg, DuckDB, and MinIO.',
+        'Unify multi-engine discovery, atomic commits, and credential vending with Iceberg REST Catalogs (Polaris, Glue, Unity, Nessie), and run a zero-cost local lakehouse with PyIceberg, DuckDB, and RustFS.',
       minutes: 45,
       tier: 'local',
       objectives: [
         'Explain why the Iceberg REST Catalog specification eliminated engine-specific catalog lock-in and how credential vending secures object storage.',
         'Compare AWS Glue Data Catalog, Databricks Unity Catalog, Apache Polaris, and Project Nessie across governance, branching, and multi-cloud portability.',
-        'Build and query a local Iceberg lakehouse on macOS Apple Silicon or Ubuntu/Debian Linux (8 GB RAM friendly) using DuckDB, PyIceberg, and optional MinIO.',
+        'Build and query a local Iceberg lakehouse on macOS Apple Silicon or Ubuntu/Debian Linux (8 GB RAM friendly) using DuckDB, PyIceberg, and optional RustFS.',
         'Audit lakehouse configuration and metadata files cleanly from the command line.',
       ],
       blocks: [
@@ -930,7 +930,7 @@ sequenceDiagram
     participant Engine as DuckDB / PyIceberg / Spark
     participant Catalog as Apache Polaris (REST Catalog)
     participant STS as Cloud IAM / STS
-    participant S3 as Object Storage (S3 / MinIO)
+    participant S3 as Object Storage (S3 / RustFS)
 
     Engine->>Catalog: 1. OAuth2 Token + GET /v1/namespaces/gold/tables/orders
     Catalog->>Catalog: 2. Evaluate RBAC (Has TABLE_READ_DATA?)
@@ -1011,7 +1011,7 @@ Single-table Iceberg branches (inside \`vN.metadata.json\`) solve WAP for *one* 
 - **Databricks-Centric Platform:** Choose **Databricks Unity Catalog**, enabling its Iceberg REST API endpoint + UniForm so external Snowflake/DuckDB/Trino readers consume the same governed tables seamlessly.
 
 ### When NOT to Add an Enterprise REST Catalog Yet
-If you are a single engineer prototyping local Parquet analytics on 10 GB of CSV exports with DuckDB, you do not need to deploy Polaris, PostgreSQL, or MinIO in Docker. Start with DuckDB + PyIceberg’s local \`SqlCatalog\` (SQLite) shown below — and introduce a shared REST catalog as soon as multiple writers, multiple engines, or role-based credential vending are needed across your team.
+If you are a single engineer prototyping local Parquet analytics on 10 GB of CSV exports with DuckDB, you do not need to deploy Polaris, PostgreSQL, or a local S3 store in Docker. Start with DuckDB + PyIceberg’s local \`SqlCatalog\` (SQLite) shown below — and introduce a shared REST catalog as soon as multiple writers, multiple engines, or role-based credential vending are needed across your team.
 
 ---
 
@@ -1065,38 +1065,60 @@ meta_loc = tbl.metadata_location.replace("file://", "")
 print(duckdb.sql(f"SELECT region, SUM(amount) AS rev FROM iceberg_scan('{meta_loc}') GROUP BY region"))
 \`\`\`
 
-### Tier B — Full Local S3 (MinIO) + Iceberg REST Catalog (~1.1 GB RAM, Docker Compose)
+### Tier B — Full Local S3 (RustFS) + Iceberg REST Catalog (~1 GB RAM, Docker Compose)
 
-When you want realistic S3 endpoints (\`s3://warehouse\`) and HTTP REST catalog calls without spending a cent on AWS:
+When you want realistic S3 endpoints (\`s3://warehouse\`) and HTTP REST catalog calls without spending a cent on AWS. The academy's one local S3 store is **RustFS** (Apache-2.0; the same pinned tag as Phase 6 and the setup guide, published for amd64 and arm64). Unlike a cloud bucket, the \`warehouse\` bucket does not exist yet, so a one-shot init container creates it before the catalog starts:
 
 \`\`\`yaml
 # docker-compose.lakehouse.yml (caps memory safely for 8 GB laptops)
 services:
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  rustfs:
+    image: rustfs/rustfs:1.0.7          # pinned; amd64 + arm64
     environment:
-      MINIO_ROOT_USER: admin
-      MINIO_ROOT_PASSWORD: password123
-    ports: ["9000:9000", "9001:9001"]
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ACCESS_KEY: rustfsadmin    # practice credentials only
+      RUSTFS_SECRET_KEY: rustfsadmin
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]   # S3 API, console (/rustfs/console/)
+    volumes: ["rustfs_data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      retries: 10
+      start_period: 10s
     deploy:
-      resources: { limits: { memory: 512M } }
+      resources: { limits: { memory: 384M } }
+
+  rustfs-init:
+    image: amazon/aws-cli:2.43.2        # pinned; amd64 + arm64
+    depends_on:
+      rustfs: { condition: service_healthy }
+    environment:
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c", "aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket warehouse 2>/dev/null || aws --endpoint-url http://rustfs:9000 s3 mb s3://warehouse"]
 
   rest-catalog:
-    image: apache/iceberg-rest-fixture:latest
-    depends_on: [minio]
-    ports: ["8181:8181"]
+    image: apache/iceberg-rest-fixture:1.10.1   # pinned; amd64 + arm64
+    depends_on:
+      rustfs-init: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:8181:8181"]
     environment:
       CATALOG_WAREHOUSE: s3://warehouse/
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
-      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_ENDPOINT: http://rustfs:9000     # service name: container-to-container traffic
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
-      AWS_ACCESS_KEY_ID: admin
-      AWS_SECRET_ACCESS_KEY: password123
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
       AWS_REGION: us-east-1
     deploy:
       resources: { limits: { memory: 512M } }
+
+volumes:
+  rustfs_data:
 \`\`\`
+
+The catalog reaches the store as \`http://rustfs:9000\` (a Compose service name), but your laptop reaches the same store as \`http://localhost:9000\`. A PyIceberg or DuckDB script on the host therefore needs its **own** \`s3.endpoint=http://localhost:9000\`, the same credentials, \`s3.region=us-east-1\` and \`s3.path-style-access=true\`; the REST catalog only decides *where* metadata lives, not how your client connects to the bytes.
 
 \`\`\`bash
 # Start local lakehouse (macOS & Linux)
@@ -1105,7 +1127,7 @@ docker compose -f docker-compose.lakehouse.yml up -d
 docker compose -f docker-compose.lakehouse.yml down -v
 \`\`\`
 
-**Cloud cost guardrail:** Never practice Iceberg table compaction experiments on AWS EMR Serverless or Databricks SQL Warehouses without an AWS Budget alert ($10/month cap) and auto-terminate timeouts (10 min idle). Everything in this module runs locally on your Mac or Linux laptop for **$0** using SQLite or MinIO.`,
+**Cloud cost guardrail:** Never practice Iceberg table compaction experiments on AWS EMR Serverless or Databricks SQL Warehouses without an AWS Budget alert ($10/month cap) and auto-terminate timeouts (10 min idle). Everything in this module runs locally on your Mac or Linux laptop for **$0** using SQLite or RustFS.`,
         },
         {
           type: 'callout',
@@ -1152,7 +1174,7 @@ docker compose -f docker-compose.lakehouse.yml down -v
             cwd: '/home/learner/lakehouse',
             fs: {
               '/home/learner/lakehouse/docker-compose.yml':
-                'services:\n  minio:\n    image: minio/minio:latest\n  polaris:\n    image: apache/polaris:latest\n',
+                'services:\n  rustfs:\n    image: rustfs/rustfs:1.0.7\n  polaris:\n    image: apache/polaris:latest\n',
               '/home/learner/lakehouse/metadata/v3.metadata.json':
                 '{\n  "format-version": 3,\n  "table-uuid": "9c12d441-03fe-4693",\n  "current-snapshot-id": 884210,\n  "location": "s3://warehouse/gold/orders"\n}\n',
               '/home/learner/lakehouse/warehouse/gold/orders/part-0001.parquet': 'PAR1-DATA-1',
@@ -1192,12 +1214,12 @@ cat audit/metadata_summary.txt`,
       commonMistakes: [
         'Giving compute clusters static wildcard S3 IAM keys (`s3:*` on `*`) instead of using catalog credential vending.',
         'Pointing two engines at the same S3 path using filesystem-only Iceberg HadoopCatalog (which lacks safe CAS on S3) instead of a proper REST/SQL/Glue/Polaris catalog.',
-        'Running heavy Docker stacks (Spark + MinIO + Polaris + Trino + Airflow) simultaneously on an 8 GB laptop instead of using lightweight native PyIceberg + DuckDB.',
+        'Running heavy Docker stacks (Spark + RustFS + Polaris + Trino + Airflow) simultaneously on an 8 GB laptop instead of using lightweight native PyIceberg + DuckDB.',
       ],
       troubleshooting: [
         {
-          problem: 'PyIceberg fails connecting to MinIO with `EndpointConnectionError` or DNS failure for `bucket.localhost`.',
-          fix: 'MinIO requires path-style S3 addressing (`s3.path-style-access: true`), not virtual-hosted-style bucket subdomains. Set `s3.endpoint=http://localhost:9000` and `s3.path-style-access=true`.',
+          problem: 'PyIceberg fails connecting to the local S3 store (RustFS) with `EndpointConnectionError` or a DNS failure for `bucket.localhost`.',
+          fix: 'A local S3 store is addressed path-style (`http://localhost:9000/<bucket>/<key>`), not with virtual-hosted bucket subdomains. Set `s3.endpoint=http://localhost:9000` and `s3.path-style-access=true`. From inside another container use the Compose service name (`http://rustfs:9000`), never `localhost`.',
         },
         {
           problem: 'DuckDB `iceberg_scan` fails to read a v3 table or REST catalog table.',

@@ -130,8 +130,8 @@ FROM customers;`,
 
   /* ------------------------------------------------------------------ */
   'p3-window-patterns': {
-    minutes: 30,
-    objectives: ['Build a conversion funnel with step counts and step-to-step drop-off', 'Distinguish the "ever did" funnel from a strict ordered funnel'],
+    minutes: 45,
+    objectives: ['Build a conversion funnel with step counts and step-to-step drop-off', 'Distinguish the "ever did" funnel from a strict ordered funnel', 'Build a monthly retention-cohort table (cohort size, calendar-month offset, retention %) and avoid its three classic pitfalls'],
     blocks: [
       {
         type: 'text',
@@ -190,7 +190,7 @@ FROM (
 
 ### Retention cohorts, briefly
 
-A **cohort** groups users by when they first appeared (signup month); **retention** asks what share of each cohort is still active N months later. The recipe combines what you know: a CTE for each user's first-seen month, \`date_trunc\` for activity months, and a month offset (\`age\`, or integer arithmetic on year and month) as the column of the output table. Always divide by the **cohort size** (users in the cohort), never by the previous month's active users, and decide whether "active" means any event or a specific one.
+A **cohort** groups users by when they first appeared (signup month); **retention** asks what share of each cohort is still active N months later. The funnel is the shape of one journey; retention is the shape of coming back. The full recipe, its three classic pitfalls and a graded exercise follow below the funnel exercise.
 
 ### Industry notes
 
@@ -267,8 +267,189 @@ ORDER BY step_no;`,
           },
         ],
       },
+      {
+        type: 'text',
+        md: md`
+## Retention cohorts in full
+
+The funnel asks "how far through one journey do people get?". **Retention** asks a different question: *of the people who joined in month M, how many are still coming back in month M + k?* The answer is a triangle-shaped table: one row per **cohort** (signup month), one column per **month offset** (0 = the signup month itself, 1 = the next calendar month, …). Product teams read it left to right to see how fast a cohort decays, and top to bottom to see whether newer cohorts decay more slowly than older ones.
+
+\`\`\`mermaid
+flowchart LR
+  U["users<br/>cohort_month = date_trunc('month', signup_ts)"] --> S["size<br/>users per cohort<br/>(the denominator)"]
+  U --> A["active<br/>distinct (cohort, user, month_offset)<br/>from events"]
+  S --> G["grid<br/>every cohort x every offset<br/>(generate_series)"]
+  G --> J["LEFT JOIN active<br/>count(user) / cohort_size"]
+  A --> J
+\`\`\`
+
+The query is four small CTEs, each answering one question. This version counts a user as retained in a month if they logged in at least once, and looks at the first three cohorts and offsets 0 to 2:
+
+\`\`\`sql
+WITH cohort AS (                                   -- 1. which month did each user join?
+  SELECT user_id, date_trunc('month', signup_ts) AS cohort_month
+  FROM users
+  WHERE signup_ts >= '2024-01-01' AND signup_ts < '2024-04-01'
+),
+size AS (                                          -- 2. the denominator: everyone who joined
+  SELECT cohort_month, count(*) AS cohort_size
+  FROM cohort
+  GROUP BY cohort_month
+),
+active AS (                                        -- 3. distinct (user, calendar-month offset) pairs
+  SELECT DISTINCT c.cohort_month, c.user_id,
+         (extract(year  FROM age(date_trunc('month', e.event_ts), c.cohort_month)) * 12
+        + extract(month FROM age(date_trunc('month', e.event_ts), c.cohort_month)))::int AS month_offset
+  FROM cohort c
+  JOIN events e ON e.user_id = c.user_id AND e.event_name = 'login'
+),
+grid AS (                                          -- 4. every cohort x every offset, even empty cells
+  SELECT s.cohort_month, s.cohort_size, o AS month_offset
+  FROM size s CROSS JOIN generate_series(0, 2) AS o
+)
+SELECT g.cohort_month::date, g.month_offset, g.cohort_size,
+       count(a.user_id) AS active_users,
+       round(100.0 * count(a.user_id) / g.cohort_size, 1) AS retention_pct
+FROM grid g
+LEFT JOIN active a ON a.cohort_month = g.cohort_month AND a.month_offset = g.month_offset
+GROUP BY g.cohort_month, g.month_offset, g.cohort_size
+ORDER BY g.cohort_month, g.month_offset;
+\`\`\`
+
+On the Kestrel analytics data the last cohort in that window comes out as \`2024-03-01 | 0 | 11 | 9 | 81.8\`, then \`1 | 11 | 3 | 27.3\`, then \`2 | 11 | 0 | 0.0\`: 11 people joined in March 2024, 9 of them logged in during March, 3 in April and none in May.
+
+### Three pitfalls that produce a plausible but wrong table
+
+1. **The wrong denominator.** Divide by the **cohort size** from \`users\` (step 2), never by the number of users active that month and never by the previous column. If you divide by "active users in that cell", every cell is 100 %. The cohort size does not depend on \`events\` at all, which is why it comes from its own CTE.
+2. **A month offset that is not a calendar-month difference.** \`extract(month FROM event_ts) - extract(month FROM signup_ts)\` works until a cohort crosses New Year: for a December signup who logs in during January it gives 1 - 12 = **-11**, not 1. Run it on the November 2024 to January 2025 cohorts and you get offsets such as -10 and -11 next to the correct ones. Truncate both dates to the month and take \`age()\` in months (as above), or compute \`(year_a - year_b) * 12 + month_a - month_b\`. Do **not** use \`30 * k\`-day windows when the report is labelled "month k": a 30-day window is a different metric (N-day retention) and the two must never share a column name.
+3. **Cells and users with no activity.** A user who never returns has *no event rows* in later months, so an \`INNER JOIN\` from \`users\` to \`events\` silently drops them and, with them, the whole cell when nobody in the cohort came back. That cell then vanishes from the table instead of showing **0 %**, and any chart built on it connects the wrong points. Build the grid first (\`CROSS JOIN generate_series\`) and \`LEFT JOIN\` activity onto it, and keep the cohort size independent of activity.
+
+### Reading the table honestly
+
+- **Retention here is not a survival curve.** Because "active" means *any* login in that calendar month, a user can be inactive in month 1 and back in month 2, so a row need not fall monotonically (the February 2024 cohort above goes 57 % → 86 % → 29 %). This is called *unbounded* or "any-return" retention. If product defines it as "still a customer" (subscriptions, \`cancelled_on IS NULL\`), the active set is different and the curve is monotone.
+- **Young cohorts are not zero.** A cohort that joined last month has no month-3 data yet. Showing 0 % there is wrong: it is *unknown*. Filter the grid to offsets that have fully elapsed (\`cohort_month + o * interval '1 month' < date_trunc('month', now())\`) so those cells are NULL or absent. The exercise below uses 2025 cohorts, whose offsets are all complete.
+- **Time zones decide who counts in which month.** \`date_trunc('month', timestamptz)\` uses the session time zone. An event at 23:30 UTC on the 31st is in the next month for a user in Tokyo. State the reporting zone (for example \`date_trunc('month', event_ts AT TIME ZONE 'UTC')\`) and keep it identical in the cohort and activity CTEs.
+- **Check the invariants.** Offset 0 should be at most 100 %, the sum of \`cohort_size\` over cohorts must equal the user count in the window, and the number of rows must equal cohorts × offsets. Those three checks catch most join bugs before a dashboard shows them.
+`,
+      },
+      {
+        type: 'quiz',
+        questions: [
+          {
+            kind: 'mcq',
+            id: 'p3-window-patterns-q-ret-denominator',
+            prompt: 'In a retention table, month-2 retention of the January cohort is computed as active users in month 2 divided by...',
+            options: ['The number of users active in month 1', 'The number of users who were active in month 2', 'The number of users who signed up in January (the cohort size)', 'The number of events the cohort produced in month 2'],
+            answer: 2,
+            explanation: 'The cohort size is the fixed group of people being followed, so every cell of a row shares one denominator. Dividing by month-1 actives gives a month-over-month rate (a different metric), dividing by the active users of the same cell is always 100 %, and counting events measures activity volume, not people.',
+            tags: ['sql-retention', 'sql-cohort'],
+          },
+          {
+            kind: 'mcq',
+            id: 'p3-window-patterns-q-ret-offset',
+            prompt: 'A user signs up on 20 December 2024 and logs in on 5 January 2025. Which calculation gives the correct calendar-month offset 1?',
+            options: [
+              '`extract(month FROM login_ts) - extract(month FROM signup_ts)`',
+              '`(login_ts - signup_ts) / 30` rounded down',
+              '`extract(year FROM age(date_trunc(\'month\', login_ts), date_trunc(\'month\', signup_ts))) * 12 + extract(month FROM age(date_trunc(\'month\', login_ts), date_trunc(\'month\', signup_ts)))`',
+              '`extract(day FROM login_ts) - extract(day FROM signup_ts)`',
+            ],
+            answer: 2,
+            explanation: 'Truncating both timestamps to the month and measuring the age in whole months gives 1. Subtracting month numbers gives 1 - 12 = -11 across a year boundary; dividing days by 30 is N-day retention (16 days gives 0 here, which is the wrong bucket for a "month 1" column); subtracting day numbers has no meaning at all.',
+            tags: ['sql-retention', 'sql-date-math'],
+          },
+          {
+            kind: 'truefalse',
+            id: 'p3-window-patterns-q-ret-empty-cells',
+            prompt: 'If nobody from a cohort is active in month 3, an INNER JOIN of users to events produces a row with 0 % for that cell.',
+            answer: false,
+            explanation: 'An inner join produces no row at all, because there are no matching events to join to. The cell silently disappears and charts skip it. Generate the cohort x offset grid first and LEFT JOIN the activity onto it so an empty cell is reported as 0 (or NULL when the month has not happened yet).',
+            tags: ['sql-retention', 'sql-joins'],
+          },
+        ],
+      },
+      {
+        type: 'exercise',
+        exercise: {
+          kind: 'sql',
+          id: 'p3-ex-retention-cohorts',
+          title: 'Monthly retention cohorts',
+          prompt: md`Build the retention table for the users who signed up between **2025-01-01 and 2025-06-30** (use \`users.signup_ts\`). A user is **active** in a calendar month if they have at least one event in \`events\` whose \`event_name\` is **not** \`'signup'\`.
+
+Return one row for **every cohort month (January to June 2025) × every month offset 0, 1, 2, 3**, so 24 rows, with the columns:
+
+- **cohort_month** (date, the first day of the signup month)
+- **month_offset** (integer, calendar months after the signup month; 0 = signup month)
+- **cohort_size** (all users who signed up that month)
+- **active_users** (distinct users of the cohort active in that offset month; 0 when nobody was)
+- **retention_pct** (\`100 * active_users / cohort_size\`, rounded to 1 decimal)
+
+Order by cohort_month, then month_offset.`,
+          starter: `-- This draft looks reasonable but is wrong in three ways: it counts events, divides by the wrong
+-- thing, and produces no row for empty cells. Fix it so it matches the specification.
+SELECT date_trunc('month', u.signup_ts)::date AS cohort_month,
+       (extract(month FROM e.event_ts) - extract(month FROM u.signup_ts))::int AS month_offset,
+       count(*) AS active_users,
+       100.0 AS retention_pct
+FROM users u
+JOIN events e ON e.user_id = u.user_id
+WHERE u.signup_ts >= '2025-01-01' AND u.signup_ts < '2025-07-01'
+GROUP BY 1, 2
+ORDER BY 1, 2;`,
+          hints: [
+            'Start with the denominator: a CTE that counts users per cohort month straight from `users`, with no join to `events`.',
+            'Build the list of (user, month_offset) pairs with SELECT DISTINCT so a user with ten events in a month counts once. Use a calendar-month difference, not a subtraction of month numbers and not days / 30.',
+            'To get a row for empty cells, CROSS JOIN the cohort sizes with generate_series(0, 3) and LEFT JOIN the activity pairs onto that grid; count(a.user_id) gives 0 for the empty cells.',
+            'Final shape: WITH cohorts AS (…), sizes AS (… count(*) …), activity AS (SELECT DISTINCT cohort_month, user_id, month_offset … e.event_name <> \'signup\'), grid AS (sizes CROSS JOIN generate_series(0,3)) SELECT g.cohort_month, g.month_offset, g.cohort_size, count(a.user_id), round(100.0 * count(a.user_id) / g.cohort_size, 1) FROM grid g LEFT JOIN activity a ON … GROUP BY … ORDER BY …',
+          ],
+          solution: `WITH cohorts AS (
+  SELECT user_id, date_trunc('month', signup_ts)::date AS cohort_month
+  FROM users
+  WHERE signup_ts >= '2025-01-01' AND signup_ts < '2025-07-01'
+),
+sizes AS (
+  SELECT cohort_month, count(*) AS cohort_size
+  FROM cohorts
+  GROUP BY cohort_month
+),
+activity AS (
+  SELECT DISTINCT c.cohort_month, c.user_id,
+         ((extract(year FROM e.event_ts) - extract(year FROM c.cohort_month)) * 12
+          + extract(month FROM e.event_ts) - extract(month FROM c.cohort_month))::int AS month_offset
+  FROM cohorts c
+  JOIN events e ON e.user_id = c.user_id AND e.event_name <> 'signup'
+),
+grid AS (
+  SELECT s.cohort_month, s.cohort_size, o AS month_offset
+  FROM sizes s
+  CROSS JOIN generate_series(0, 3) AS o
+)
+SELECT g.cohort_month,
+       g.month_offset,
+       g.cohort_size,
+       count(a.user_id) AS active_users,
+       round(100.0 * count(a.user_id) / g.cohort_size, 1) AS retention_pct
+FROM grid g
+LEFT JOIN activity a ON a.cohort_month = g.cohort_month AND a.month_offset = g.month_offset
+GROUP BY g.cohort_month, g.month_offset, g.cohort_size
+ORDER BY g.cohort_month, g.month_offset;`,
+          solutionExplanation: md`Each CTE answers one question. \`sizes\` is the denominator and never touches \`events\`, so it cannot be distorted by activity. \`activity\` reduces the events to *distinct (cohort, user, offset)* pairs with \`DISTINCT\`, so ten events by one user in a month still count once; the offset is \`(year difference) * 12 + month difference\`, which stays correct across New Year, unlike a plain month-number subtraction (that is the bug in the starter). \`grid\` produces all 6 × 4 = 24 cells with \`generate_series\`, and the \`LEFT JOIN\` keeps cells with no active user: the April cohort at offset 3 and the May cohort at offset 2 have nobody active, and with an inner join those two rows would be missing. \`count(a.user_id)\` counts only non-NULL ids, so an empty cell is 0, not 1 (\`count(*)\` would report 1 for the unmatched grid row). Finally the percentage uses \`cohort_size\`, so month 0 is the share of the cohort that did anything after the signup event (on this data every 2025 cohort is 100 % at month 0, because each of those users has some non-signup event in the signup month).`,
+          difficulty: 'advanced',
+          datasets: ['analytics'],
+          checks: [
+            {
+              type: 'resultMatches',
+              name: 'Cohort x offset table with retention percentages',
+              ordered: true,
+              expected: `WITH c AS (SELECT user_id, date_trunc('month', signup_ts) AS m FROM users WHERE signup_ts >= '2025-01-01' AND signup_ts < '2025-07-01'), s AS (SELECT m, count(*) AS n FROM c GROUP BY m), a AS (SELECT DISTINCT c.m, c.user_id, (extract(year FROM age(date_trunc('month', e.event_ts), c.m)) * 12 + extract(month FROM age(date_trunc('month', e.event_ts), c.m)))::int AS k FROM c JOIN events e ON e.user_id = c.user_id WHERE e.event_name <> 'signup') SELECT s.m::date, g.k, s.n, count(a.user_id), round(100.0 * count(a.user_id) / s.n, 1) FROM s CROSS JOIN generate_series(0, 3) AS g(k) LEFT JOIN a ON a.m = s.m AND a.k = g.k GROUP BY s.m, g.k, s.n ORDER BY s.m, g.k`,
+            },
+          ],
+          tags: ['sql-retention', 'sql-cohort', 'sql-cte', 'sql-generate-series'],
+        },
+      },
     ],
-    commonMistakes: ['Counting events instead of distinct users in a funnel.', 'Sorting funnel steps alphabetically or by size instead of an explicit step number.', 'Reporting an "ever did" funnel as if it enforced the order of steps.'],
+    commonMistakes: ['Counting events instead of distinct users in a funnel.', 'Sorting funnel steps alphabetically or by size instead of an explicit step number.', 'Reporting an "ever did" funnel as if it enforced the order of steps.', 'Dividing retention by the users active in that month instead of the cohort size (every cell becomes 100 %).', 'Computing the month offset as a difference of month numbers, which breaks across a year boundary, or as days / 30, which is a different metric.', 'Joining users to events with an inner join so that empty cohort cells vanish instead of showing 0 %.'],
+    references: [{ title: 'PostgreSQL docs: Set Returning Functions (generate_series)', url: 'https://www.postgresql.org/docs/current/functions-srf.html', publisher: 'PostgreSQL Global Development Group' }, { title: 'PostgreSQL docs: Date/Time Functions (date_trunc, age, extract)', url: 'https://www.postgresql.org/docs/current/functions-datetime.html', publisher: 'PostgreSQL Global Development Group' }],
   },
 
   /* ------------------------------------------------------------------ */

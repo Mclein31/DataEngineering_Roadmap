@@ -95,17 +95,55 @@ INSERT INTO fact_orders VALUES
   (106, 1, DATE '2025-01-20',  30.00);
 `;
 
+const scd6Setup = md`
+CREATE TABLE dim_customer (
+  customer_key serial PRIMARY KEY,
+  customer_id  int  NOT NULL,
+  city         text NOT NULL,
+  current_city text,
+  valid_from   date NOT NULL,
+  valid_to     date NOT NULL,
+  is_current   boolean NOT NULL
+);
+INSERT INTO dim_customer (customer_id, city, valid_from, valid_to, is_current) VALUES
+  (1, 'Lisbon',    DATE '2024-01-01', DATE '9999-12-31', true),
+  (2, 'Porto',     DATE '2024-01-01', DATE '2025-02-01', false),
+  (2, 'Faro',      DATE '2025-02-01', DATE '9999-12-31', true),
+  (3, 'Madrid',    DATE '2024-01-01', DATE '2024-11-15', false),
+  (3, 'Barcelona', DATE '2024-11-15', DATE '2025-02-10', false),
+  (3, 'Valencia',  DATE '2025-02-10', DATE '9999-12-31', true);
+`;
+
+const scd6Starter = md`
+-- Make dim_customer a Type 6 dimension: current_city on EVERY version row.
+UPDATE dim_customer
+SET current_city = city;      -- <- copies each row's own city. Is that what Type 6 needs?
+
+SELECT customer_id, city, current_city FROM dim_customer ORDER BY customer_id, valid_from;
+`;
+
+const scd6Solution = md`
+UPDATE dim_customer d
+SET current_city = c.city
+FROM dim_customer c
+WHERE c.customer_id = d.customer_id
+  AND c.is_current;
+
+SELECT customer_id, city, current_city FROM dim_customer ORDER BY customer_id, valid_from;
+`;
+
 const lesson: Lesson = {
   id: 'p4-slowly-changing-dimensions',
-  title: 'Slowly changing dimensions: keeping history correct (Types 1 and 2)',
+  title: 'Slowly changing dimensions: keeping history correct (Types 0 to 6)',
   summary:
-    'What to do when a customer moves city or a product changes category: overwrite (Type 1) or keep versions with validity dates (Type 2), implemented in SQL.',
+    'What to do when a customer moves city or a product changes category: retain, overwrite, version, add a column, split a mini-dimension or combine them (Types 0 to 6), implemented in SQL.',
   minutes: 80,
   objectives: [
     'Explain the problem slowly changing dimensions (SCDs) solve using a concrete before/after example',
     'Implement SCD Type 1 (overwrite) and know when losing history is acceptable',
     'Implement SCD Type 2 (versioned rows with valid_from, valid_to, is_current) in PostgreSQL',
     'Run an idempotent two-step close-and-insert merge from a staging table',
+    'Choose between Types 0, 3, 4 and 6 and implement a Type 6 current-value column',
     'Join facts to the dimension version that was valid when the event happened (point-in-time join)',
   ],
   blocks: [
@@ -123,13 +161,14 @@ Both answers are right for different questions. Dimension attributes change *slo
 
 | Type | Behaviour | History kept? | Typical use |
 |---|---|---|---|
-| **0** | Never change after first load | n/a | Birth date, original signup channel |
+| **0** | Retain the original; never change after first load | n/a | Birth date, original signup channel |
 | **1** | Overwrite the old value | No | Typo fixes, attributes nobody analyses historically |
 | **2** | Add a new row per version | Full | City, segment, price tier, sales territory |
-| 3 | Add a "previous value" column | Only one step back | Rare; "old vs new region" comparisons |
-| 6 | Hybrid of 1+2+3 | Full + current | Rare; see the vault note on advanced SCDs |
+| 3 | Add a "previous value" column | Only one step back | Rare; side-by-side "old vs new region" during a reorganisation |
+| 4 | Split fast-changing attributes into a mini-dimension | In the facts | Banded attributes (age band, credit band) in huge dimensions |
+| 6 | Type 2 rows plus a current-value (Type 1) column on every row | Full + current | "As it was" and "as it is" in one report |
 
-This lesson implements the two that cover most real needs: **Type 1 and Type 2**.
+Kimball also defines Types 5 and 7 (variations of the same trade-offs). This lesson implements the two that cover most real needs, **Type 1 and Type 2**, then adds Types 0, 3, 4 and 6 and how to choose between them.
 `,
     },
     {
@@ -381,11 +420,161 @@ GROUP BY city ORDER BY city`,
     {
       type: 'text',
       md: md`
+## Beyond Types 1 and 2: Types 0, 3, 4 and 6
+
+The numbering comes from Kimball (the index at the end of this lesson links his definitions). Four more techniques appear in real warehouses. You will meet them less often than Type 2, but each one answers a question that Types 1 and 2 answer badly.
+
+### Type 0: retain the original
+
+The value **never changes after the first load**, whatever the source later says: \`original_signup_channel\`, a birth date, the original credit score used at application time, and most columns of a date dimension. The load simply ignores later changes to these columns (\`INSERT … ON CONFLICT DO NOTHING\` for the first insert, and no \`UPDATE\` touches them). Its value is that a report grouped by "original channel" never moves.
+
+### Type 3: add a "previous value" column
+
+\`\`\`sql
+-- dim_customer has segment and previous_segment
+UPDATE dim_customer d
+SET previous_segment = d.segment,
+    segment          = s.segment
+FROM stg_customer s
+WHERE d.customer_id = s.customer_id
+  AND d.segment IS DISTINCT FROM s.segment;
+\`\`\`
+
+No new rows, so joins and row counts stay as they were. You keep **exactly one step of history**, so a second change loses the oldest value. Type 3 fits a *transition*: a sales reorganisation where management wants every fact reported under the old and the new territory side by side for a year. Kimball calls this an "alternate reality" and notes it is used relatively infrequently.
+
+### Type 4: a mini-dimension for fast-changing attributes
+
+Type 2 breaks when a volatile attribute lives in a huge dimension: 80 million customers whose "credit band" or "age band" changes monthly would create new rows for each of them every month. **Type 4** splits the volatile attributes into their own small **mini-dimension** (\`dim_customer_profile\`: one row per *combination* of banded values, a few hundred rows), with its own key. The fact table carries *both* keys, so each fact records which profile the customer had at that moment, and the big dimension never grows.
+
+Two details matter: the volatile values must be **banded** (age 25–34, not 31, 32, 33…), or the mini-dimension would be as big as the data; and the history lives in the *facts*, so you cannot ask "what profile did customer 7 have last March?" unless they bought something last March (or you also keep a profile-history table).
+
+### Type 6: Type 2 history plus the current value on every row
+
+Marketing asks two different questions about the same city column: "revenue by the city the customer lived in **when they ordered**" (Type 2) and "revenue by where customers live **today**" (Type 1). Type 6 answers both without a second dimension: keep the versioned rows and add a \`current_city\` column that is **overwritten on every version row** of that customer.
+
+| customer_key | customer_id | city (as of the row) | current_city | valid_from | valid_to |
+|---|---|---|---|---|---|
+| 11 | 2 | Porto | Faro | 2024-01-01 | 2025-02-01 |
+| 27 | 2 | Faro | Faro | 2025-02-01 | 9999-12-31 |
+
+\`\`\`sql
+UPDATE dim_customer d
+SET current_city = c.city
+FROM dim_customer c
+WHERE c.customer_id = d.customer_id AND c.is_current;
+\`\`\`
+
+The cost is **write amplification**: when a customer moves, the update touches all of their versions, not just one. It is safe to re-run (the same statement gives the same result), but on a billion-row dimension you want to limit it to the customers that changed in this load. Kimball also describes Type 5 (mini-dimension plus a current-profile outrigger) and Type 7 (two keys in the fact, one pointing at the Type 2 row and one at the durable key, with a "current" view on top); they are variations on the same trade-off.
+
+### Choosing
+
+| Question the business asks | Technique |
+|---|---|
+| "It was a typo", or nobody analyses the old value | Type 1 |
+| "Report by what was true then; reproduce old numbers" | Type 2 |
+| "Never restate this attribute" (original channel, birth date) | Type 0 |
+| "Show old and new territory side by side for a while" | Type 3 |
+| "Attribute changes monthly in a huge dimension" | Type 4 (banded mini-dimension) |
+| "Both as-it-was and as-it-is in one report" | Type 6 |
+
+Mixing is normal: one dimension row can hold Type 0, Type 1, Type 2 and Type 6 columns. The choice is per **attribute**, not per table, and it must be written down in the model documentation.
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p4-q-scd-type3',
+          prompt: 'Which technique adds a `previous_territory` column, overwrites `territory` with the new value and keeps exactly one step of history without adding rows?',
+          options: ['SCD Type 0', 'SCD Type 2', 'SCD Type 3', 'SCD Type 6'],
+          answer: 2,
+          explanation:
+            'Type 3 adds a column for the old value. A second change overwrites it, so only one step back is kept. Type 2 adds rows, Type 0 never changes the value, and Type 6 combines versioned rows with a current-value column.',
+          tags: ['scd', 'scd-type-3'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p4-q-scd-type4',
+          prompt: 'A customer dimension has 80 million rows and a "credit band" attribute that changes for many customers every month. Which technique avoids the dimension exploding under Type 2?',
+          options: [
+            'Type 1, which overwrites the band',
+            'Type 4: move the banded, fast-changing attributes to a small mini-dimension and carry its key in the fact',
+            'Type 0 on the credit band',
+            'Delete old versions after a month',
+          ],
+          answer: 1,
+          explanation:
+            'A mini-dimension holds the (banded) combinations of the volatile attributes, a few hundred rows, and each fact row records which combination applied at that moment. Type 1 would restate history; deleting versions loses it.',
+          tags: ['scd', 'scd-type-4', 'mini-dimension'],
+        },
+        {
+          kind: 'truefalse',
+          id: 'p4-q-scd-type6-update',
+          prompt: 'In a Type 6 dimension, when a customer moves city, the `current_city` column must be updated on all of that customer\'s existing version rows, not only on the newest one.',
+          answer: true,
+          explanation:
+            '`current_city` is a Type 1 attribute embedded in a Type 2 table, so it is overwritten across every version row of the customer. That is what lets a report group old facts by where the customer lives today, at the price of extra updates.',
+          tags: ['scd', 'scd-type-6'],
+        },
+      ],
+    },
+    {
+      type: 'exercise',
+      exercise: {
+        kind: 'sql',
+        id: 'p4-ex-scd6-current-city',
+        title: 'Turn a Type 2 dimension into Type 6 by adding the current city to every version',
+        difficulty: 'intermediate',
+        tags: ['scd', 'scd-type-6', 'sql-update', 'idempotency'],
+        datasets: [],
+        setup: scd6Setup,
+        prompt: md`
+\`dim_customer\` already holds Type 2 history (\`city\`, \`valid_from\`, \`valid_to\`, \`is_current\`) and has an empty column \`current_city\`. Make it **Type 6**: set \`current_city\` on **every version row** of each customer to the \`city\` of that customer's **current** version.
+
+Finish with:
+
+\`SELECT customer_id, city, current_city FROM dim_customer ORDER BY customer_id, valid_from;\`
+
+Your statement must be safe to run twice.
+`,
+        starter: scd6Starter,
+        hints: [
+          'Look at the starter\'s result: for customer 2 the old Porto row got `current_city = Porto`. It must be Faro, the city of the *current* version.',
+          'You need to look up the current version while updating every version: `UPDATE dim_customer d SET current_city = c.city FROM dim_customer c WHERE ...` joins the table to itself.',
+          'The join condition links the same customer: `c.customer_id = d.customer_id`, and `c` must be the current row: `AND c.is_current`.',
+          'No `WHERE` on `d` other than the join, so every version row (current or not) is updated. Re-running writes the same values, so it is idempotent.',
+        ],
+        solution: scd6Solution,
+        solutionExplanation: md`
+The \`UPDATE … FROM\` joins each version row (\`d\`) to the **current** row (\`c\`) of the same customer and copies that row's \`city\`. Because the only filter on \`d\` is the customer match, all versions get the value: customer 2's Porto row and Faro row both end up with \`current_city = Faro\`, and customer 3's three versions all carry \`Valencia\`.
+
+The starter's \`SET current_city = city\` looks plausible but only fills in each row's *own* city, which is exactly the Type 2 column again. The statement is idempotent: a second run copies the same current city. In production you would restrict it to the customers whose current version changed in the latest load, to limit write amplification.
+`,
+        checks: [
+          { type: 'assert', name: 'No version is left without a current city', query: 'SELECT count(*) = 0 FROM dim_customer WHERE current_city IS NULL' },
+          { type: 'assert', name: 'Row count and history are untouched', query: 'SELECT count(*) = 6 AND count(*) FILTER (WHERE is_current) = 3 FROM dim_customer' },
+          {
+            type: 'resultMatches',
+            name: 'Every version carries the customer\'s current city',
+            ordered: true,
+            expected: `SELECT * FROM (VALUES
+  (1, 'Lisbon', 'Lisbon'),
+  (2, 'Porto', 'Faro'), (2, 'Faro', 'Faro'),
+  (3, 'Madrid', 'Valencia'), (3, 'Barcelona', 'Valencia'), (3, 'Valencia', 'Valencia')
+) v(customer_id, city, current_city)`,
+          },
+        ],
+      },
+    },
+    {
+      type: 'text',
+      md: md`
 ## Real-world application
 
 At an e-commerce company the SCD2 customer dimension feeds cohort and territory reporting; the product dimension (price tier, category) is tracked because merchandising reorganises categories every season; the *sales rep → territory* mapping is the textbook case, because commissions are computed on the territory owner at the time of the sale.
 
-In practice you rarely hand-write the two statements: \`dbt snapshot\` generates exactly this pattern (\`dbt_valid_from\`, \`dbt_valid_to\`), and cloud warehouses offer \`MERGE\`. But the *decisions* stay yours: which columns are tracked, what the sentinel end date is, how deletes and late arrivals behave, and how facts resolve to the right version. Document them next to the model.
+In practice you rarely hand-write the two statements: \`dbt snapshot\` generates this Type 2 pattern (\`dbt_valid_from\`, \`dbt_valid_to\`), and cloud warehouses offer \`MERGE\`. Two dbt details differ from our SQL: by default the current row has \`dbt_valid_to = NULL\` rather than a \`9999-12-31\` sentinel (the \`dbt_valid_to_current\` option sets one, which is what makes range joins like the one above work without \`coalesce\`), and a \`hard_deletes\` setting (\`ignore\`, \`invalidate\` or \`new_record\`) decides what happens to rows deleted at the source. But the *decisions* stay yours: which columns are tracked, what the sentinel end date is, how deletes and late arrivals behave, and how facts resolve to the right version. Document them next to the model.
 
 **Cost note:** Type 2 dimensions grow with every change. A dimension with 50 million customers and a volatile tracked column can reach billions of rows, which is a sign you are tracking too many columns or that the volatile attribute belongs in a *mini-dimension* or in the fact table itself.
 `,
@@ -419,6 +608,9 @@ In practice you rarely hand-write the two statements: \`dbt snapshot\` generates
     { title: 'PostgreSQL: INSERT', url: 'https://www.postgresql.org/docs/current/sql-insert.html', publisher: 'PostgreSQL Global Development Group' },
     { title: 'PostgreSQL: Partial indexes', url: 'https://www.postgresql.org/docs/current/indexes-partial.html', publisher: 'PostgreSQL Global Development Group' },
     { title: 'dbt: Snapshots', url: 'https://docs.getdbt.com/docs/build/snapshots', publisher: 'dbt Labs' },
+    { title: 'Kimball Group: Slowly changing dimension techniques (Types 0 to 7)', url: 'https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/', publisher: 'Kimball Group' },
+    { title: 'Kimball Group: Type 6, add Type 1 attributes to a Type 2 dimension', url: 'https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/type-6/', publisher: 'Kimball Group' },
+    { title: 'Kimball Group: Type 4, add a mini-dimension', url: 'https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/type-4-mini-dimension/', publisher: 'Kimball Group' },
   ],
 };
 

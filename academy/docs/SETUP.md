@@ -332,7 +332,7 @@ Always install Airflow with its official **constraints file** matching your Pyth
 uv venv airflow-env --python 3.12
 source airflow-env/bin/activate
 
-AIRFLOW_VERSION=3.0.0
+AIRFLOW_VERSION=3.4.0   # current stable on 2026-12-03; check the release notes for newer
 PYTHON_VERSION="$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 CONSTRAINT_URL="https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt"
 
@@ -455,9 +455,9 @@ terraform -version
 
 ---
 
-## 9. LocalStack, `awscli`, and MinIO
+## 9. Local S3: RustFS (default), LocalStack, and `awscli`
 
-Emulate AWS S3, SQS, Lambda, Glue/IAM patterns locally with **zero cloud cost**.
+Practise S3 and AWS-API patterns locally with **zero cloud cost**. The academy uses **one** local S3 store for hands-on work: **RustFS 1.0.7** (Apache-2.0, one container, about 30 MB RAM idle). Use **LocalStack** only when a lesson needs other AWS APIs (IAM, STS, SQS, Lambda, Glue, KMS, Terraform's AWS provider). MinIO's community edition is archived and ships source only (no prebuilt images or binaries), so no lesson uses it; see [`research/STORAGE_STATUS.md`](../research/STORAGE_STATUS.md) for the dated facts and the reasoning.
 
 ### Install AWS CLI v2
 
@@ -486,9 +486,12 @@ docker run -d \
   --name localstack \
   -p 4566:4566 \
   -e SERVICES=s3,sqs,iam,sts,lambda \
+  -e LOCALSTACK_AUTH_TOKEN="$LOCALSTACK_AUTH_TOKEN" \
   -v /var/run/docker.sock:/var/run/docker.sock \
   localstack/localstack
 ```
+
+Current LocalStack images need a free account token (`LOCALSTACK_AUTH_TOKEN`, from the [LocalStack auth-token page](https://docs.localstack.cloud/getting-started/auth-token/)). RustFS below needs no account and no token.
 
 Configure dummy credentials and test S3:
 
@@ -503,34 +506,76 @@ aws --endpoint-url=http://localhost:4566 s3 ls
 
 *(Optional helper: `uv pip install awscli-local` provides `awslocal s3 ls` without typing `--endpoint-url`.)*
 
-### Run MinIO (Standalone S3 + Web Console)
+### Run RustFS (S3 API + Web Console)
 
-```bash
-mkdir -p ~/minio/data
-docker run -d \
-  --name minio \
-  -p 9000:9000 \
-  -p 9001:9001 \
-  -v ~/minio/data:/data \
-  -e "MINIO_ROOT_USER=minioadmin" \
-  -e "MINIO_ROOT_PASSWORD=minioadmin" \
-  quay.io/minio/minio server /data --console-address ":9001"
+RustFS is the academy's default local S3. Save this as `compose.yaml` in an empty folder (the image is a multi-arch build, so the same file runs on the Apple Silicon Mac and on the 8 GB Ryzen laptop):
+
+```yaml
+services:
+  rustfs:
+    image: rustfs/rustfs:1.0.7        # pinned; amd64 + arm64 verified on Docker Hub, 2026-12-03
+    container_name: rustfs
+    mem_limit: 384m                   # idle use is about 30 MB; this is a safety cap
+    ports:
+      - "127.0.0.1:9000:9000"         # S3 API
+      - "127.0.0.1:9001:9001"         # web console
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: rustfsadmin  # practice credentials only
+      RUSTFS_SECRET_KEY: rustfsadmin
+    volumes:
+      - rustfs_data:/data             # named volume: the image fixes its ownership (uid 10001)
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  rustfs_data:
 ```
 
-- **S3 API endpoint:** `http://localhost:9000`
-- **Web Console:** `http://localhost:9001` (`minioadmin` / `minioadmin`)
+```bash
+docker compose up -d
+docker compose ps            # wait for (healthy)
+```
+
+- **S3 API endpoint:** `http://localhost:9000` (use **path-style** addressing)
+- **Web console:** `http://localhost:9001/rustfs/console/` (`rustfsadmin` / `rustfsadmin`; the bare `/` path answers 403, which is normal)
+- **Region:** use `us-east-1` in every client; RustFS does not check it.
 
 Test with `aws`:
 
 ```bash
-AWS_ACCESS_KEY_ID=minioadmin AWS_SECRET_ACCESS_KEY=minioadmin AWS_DEFAULT_REGION=us-east-1 \
-  aws --endpoint-url=http://localhost:9000 s3 mb s3://lakehouse-dev
+export AWS_ACCESS_KEY_ID=rustfsadmin AWS_SECRET_ACCESS_KEY=rustfsadmin AWS_DEFAULT_REGION=us-east-1
+aws --endpoint-url http://localhost:9000 s3 mb s3://lakehouse-dev
+aws --endpoint-url http://localhost:9000 s3 ls
 ```
+
+If you bind-mount a host folder instead of the named volume, run `sudo chown -R 10001:10001 <folder>` first, because the container runs as user `rustfs` (10001), not root. Tear down with `docker compose down -v` (drops the data).
+
+**Client settings that match RustFS** (the same four values everywhere: endpoint, credentials, region, path-style):
+
+| Client | Settings |
+|---|---|
+| boto3 | `boto3.client("s3", endpoint_url="http://localhost:9000", aws_access_key_id="rustfsadmin", aws_secret_access_key="rustfsadmin", region_name="us-east-1", config=Config(s3={"addressing_style": "path"}))` |
+| s3fs / fsspec | `S3FileSystem(key="rustfsadmin", secret="rustfsadmin", client_kwargs={"endpoint_url": "http://localhost:9000", "region_name": "us-east-1"}, config_kwargs={"s3": {"addressing_style": "path"}})` |
+| DuckDB | `CREATE SECRET (TYPE s3, KEY_ID 'rustfsadmin', SECRET 'rustfsadmin', ENDPOINT 'localhost:9000', URL_STYLE 'path', USE_SSL false, REGION 'us-east-1');` (no `http://` in `ENDPOINT`) |
+| PyIceberg | `s3.endpoint=http://localhost:9000`, `s3.access-key-id`, `s3.secret-access-key`, `s3.path-style-access=true`, `s3.region=us-east-1` |
+| Spark (S3A) | `spark.hadoop.fs.s3a.endpoint=http://localhost:9000`, `fs.s3a.path.style.access=true`, `fs.s3a.connection.ssl.enabled=false`, `fs.s3a.access.key`, `fs.s3a.secret.key` |
+| dbt-duckdb | in `profiles.yml`: `extensions: [httpfs, parquet]` and `secrets: [{type: s3, key_id: rustfsadmin, secret: rustfsadmin, endpoint: "localhost:9000", url_style: path, use_ssl: "false", region: us-east-1}]` (every key becomes a DuckDB secret option) |
+
+**Status of the alternatives (checked 2026-12-03):** MinIO community edition is archived and unmaintained; Garage is AGPL-3.0 and has no bucket versioning; SeaweedFS is Apache-2.0 and capable, but a broader system (file store, Iceberg tables) than these lessons need. Details and sources are in [`research/STORAGE_STATUS.md`](../research/STORAGE_STATUS.md).
 
 **Official docs:**
 - [AWS CLI Installation](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
 - [LocalStack Installation](https://docs.localstack.cloud/getting-started/installation/)
-- [MinIO Container Quickstart](https://min.io/docs/minio/container/index.html)
+- [RustFS Docker installation](https://docs.rustfs.com/installation/docker/)
+- [RustFS on GitHub (releases, S3 compatibility matrix)](https://github.com/rustfs/rustfs)
 
 ---
 
@@ -581,3 +626,23 @@ If you upgrade beyond BigQuery Sandbox (or use the $300 new-customer free trial 
 4. **Important:** GCP budget alerts **notify only**—they do **not** automatically stop billable resources unless you wire a Cloud Function to the budget's Pub/Sub topic. Always delete Cloud Composer environments, Dataproc clusters, and Cloud SQL instances as soon as you finish a lab.
 
 **Official docs:** [Create, edit, or delete GCP budgets and budget alerts](https://cloud.google.com/billing/docs/how-to/budgets)
+
+---
+
+## 11. Using the Academy offline (browser)
+
+The Academy needs no server after the first load. To have **everything** available without a connection (the app, the SQL engine, Python with the packages the exercises use, and diagram rendering), do this once per browser profile on each machine:
+
+1. Build and serve the production app (the dev server does not register the offline worker): `cd academy && npm run build && npm run preview`, or open your hosted HTTPS copy. `localhost` counts as secure.
+2. Open it once while online and reload once, so the offline worker is in control of the page.
+3. Go to **Profile → Settings → Offline use** and click **Make available offline**. Read the file list and sizes, then **Download**. On the 2026-12-03 build this is about 59 MB over the network and about 205–211 MB on disk (browsers store the compressed Python files uncompressed).
+4. Wait for **Ready offline (… MB, checked …)**. If files fail, use **Retry**; downloaded files are kept.
+5. To test: turn the network off (Wi-Fi off, or DevTools → Network → Offline), reload, then open a Phase 2 pandas exercise and a lesson with a diagram.
+
+Notes:
+
+- **Free space.** The panel checks `navigator.storage.estimate()` first and refuses to start if the upper bound does not fit. On the 8 GB Linux laptop make sure the profile's disk has about 300 MB free.
+- **Persistent storage.** After the check the panel requests `navigator.storage.persist()`. Firefox asks you; Chromium and Safari decide themselves. If it is not granted, the browser may clear the files when the disk is low; the panel then shows *incomplete* and **Repair** downloads only what is missing.
+- **After an update.** A new build changes the hashed file names, so the panel shows *out of date*; **Update offline files** downloads only the new files and removes the old app files.
+- **Private windows** keep little or no storage; use a normal profile.
+- **Remove offline files** frees the space again (progress and notes are unaffected).

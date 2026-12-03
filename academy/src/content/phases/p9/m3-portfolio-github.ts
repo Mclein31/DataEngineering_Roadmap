@@ -73,20 +73,95 @@ Treat \`README.md\` like a real internal RFC for your ShopStream team:
 5. **Data Model & Schema Contracts:** Fact/dimension table grain, SCD strategy, and enforced quality assertions.
 6. **Quickstart (macOS & Linux):** Exact copy-paste commands to run locally (with lightweight resource notes for 8 GB laptops — e.g., \`docker compose --profile lite up\` or DuckDB mode, plus teardown \`docker compose down -v\`).
 7. **Verification & Sample Output:** Exact command (\`pytest -q && dbt test\`) plus a short markdown table showing real verified Gold output or a screenshot of the lineage graph.
-8. **What Changes at 100x Scale & Cost Controls:** Shows senior foresight — e.g., *"Runs locally for $0 via LocalStack Hobby / RustFS / Garage; on AWS, S3 lifecycle tiering + Athena partition projection keep 10 TB/year under $180/month."*
-
----
-
-## Repository Hygiene Checklist (Zero Embarrassing Leaks)
+8. **What Changes at 100x Scale & Cost Controls:** Shows senior foresight — e.g., *"Runs locally for $0 via LocalStack Hobby / RustFS; on AWS, S3 lifecycle tiering + Athena partition projection keep 10 TB/year under $180/month."*`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m3-l1-q1',
+              prompt:
+                'A hiring manager has 60 seconds to inspect your flagship data engineering GitHub repo. Which combination creates the **strongest immediate engineering signal**?',
+              options: [
+                'A 900-line Jupyter notebook with 25 matplotlib charts and a 2-sentence README',
+                'A clean README featuring a Mermaid architecture diagram, a live passing GitHub Actions CI badge, explicit "Why Not X?" trade-offs, and single-command local Quickstart + test verification',
+                'Committing a 400 MB raw CSV file and all virtual environment packages so reviewers do not have to install anything',
+                'Forking 20 popular open-source data repositories so your contribution graph looks busy',
+              ],
+              answer: 1,
+              explanation:
+                'Architecture clarity, green automated CI tests, documented engineering trade-offs, and reproducible local setup prove production discipline within 60 seconds. Committing giant raw data or `.venv/` folders signals poor Git hygiene.',
+              tags: ['portfolio-credibility', 'readme-design'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Repository Hygiene Checklist (Zero Embarrassing Leaks)
 
 Before pushing a single commit publicly:
 - **Never commit secrets:** Add \`.env\`, \`*.pem\`, \`credentials.json\`, and \`terraform.tfstate*\` to \`.gitignore\`. Provide a safe \`.env.example\` with dummy placeholders (\`POSTGRES_PASSWORD=changeme\`).
 - **Never commit build junk or multi-hundred-MB raw datasets:** Ignore \`__pycache__/\`, \`.venv/\`, \`.pytest_cache/\`, \`target/\`, \`*.parquet\` (except tiny <500 KB synthetic test fixtures).
 - **Keep clean directory layout:** \`src/\`, \`dbt/\` or \`sql/\`, \`tests/\`, \`infra/\`, \`docs/\`, \`.github/workflows/ci.yml\`, \`Makefile\`, \`README.md\`.
 
----
+### Audit Your Own Repo Before a Stranger Does
 
-## Worked Example: Annotated Engineering README Skeleton
+A \`.gitignore\` only protects *future* files. Before the first public push (and before every flagship-repo refresh), interrogate history and size like a reviewer would:
+
+\`\`\`bash
+# 1. Did a secret ever enter ANY commit, on ANY branch, even if later deleted?
+git log --all --oneline -S 'AWS_SECRET_ACCESS_KEY' -- .
+git log --all --oneline -- '*.env' '*.pem' 'terraform.tfstate*'
+
+# 2. What are the biggest tracked files? (anything over ~1 MB needs a reason)
+git ls-files -z | xargs -0 du -k | sort -rn | head -5
+
+# 3. Is anything tracked that .gitignore says should not be?
+git ls-files -ci --exclude-standard
+\`\`\`
+
+Command 1 uses git's "pickaxe" (\`-S\`), which finds commits that add or remove a string, so it catches a key that was committed on Monday and deleted on Tuesday. Add automation so the audit does not depend on memory: a pre-commit hook running a secret scanner such as \`gitleaks\`, plus GitHub's secret-scanning push protection, which can reject a push containing a recognised token pattern. Treat them as a safety net, never as permission to be careless: an unrecognised internal password format sails straight through both.
+
+### Put Measured Numbers in the README, and Show How You Measured
+
+"Runs on 8 GB" is a claim; "peak RAM 180 MB for 500k events (macOS: \`/usr/bin/time -l\`, Linux: \`/usr/bin/time -v\`)" is evidence. The two tools report differently, which is itself a good portability note to put in the repo: macOS prints \`maximum resident set size\` in **bytes**, while GNU time on Linux prints \`Maximum resident set size (kbytes)\`. Record the machine too ("MacBook Air M5, 16 GB" or "Ryzen 3 3250U, 8 GB"). An interviewer who sees a specific figure with a command beside it will ask about the number, which is the conversation you want; a vague adjective ("blazing fast") invites suspicion.
+
+### The Cold-Clone Test
+
+The most common failure reviewers report is a Quickstart that only works on the author's laptop (an undeclared \`pip\` package, a file under \`~/data\`, an environment variable set in a shell profile). Once per release, do exactly what a stranger does:
+
+1. \`git clone\` your public URL into an empty temp folder (not your working copy).
+2. Follow the Quickstart **literally, copying only from the README**, in a fresh virtual environment or container.
+3. Time it and write the result in the README ("cold start to green tests: about 4 minutes").
+
+Every step you had to improvise is a missing line in the README. This 10-minute habit removes the single failure that ends reviews at Stage 2 of the funnel.
+`,
+        },
+        {
+          type: 'callout',
+          tone: 'warning',
+          title: 'What If You Already Committed an API Key to Git?',
+          md: `Simply deleting \`.env\` in a later commit does **not** erase it — bots scrape public GitHub commit history within seconds. If a real key was ever pushed publicly: **(1) Revoke and rotate the credential immediately**, then **(2) rewrite history** (e.g., \`git filter-repo\`) or recreate the repo cleanly.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p9-m3-l1-q2',
+              prompt:
+                'Running `git rm .env && git commit -m "remove secrets"` is sufficient to protect an AWS secret key that was previously pushed to a public GitHub repository.',
+              answer: false,
+              explanation:
+                'False! Previous commits remain publicly readable in Git history and automated credential scrapers harvest leaked keys in seconds. You must immediately revoke/rotate the leaked key AND scrub history.',
+              tags: ['git-hygiene', 'security-secrets'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Worked Example: Annotated Engineering README Skeleton
 
 Copy this exact 8-section blueprint for your flagship \`production-platform\` repository and customize every benchmark with real numbers you measured on your machine:
 
@@ -137,43 +212,6 @@ docker compose down -v
 
 ### Real-World Industry Application
 Hiring leads routinely share a candidate's GitHub README in Slack with their interview panel 10 minutes before the loop starts. When your README opens with a crisp diagram, explicit trade-offs, and verified test counts, interviewers walk into the room already treating you like a peer engineer rather than an unproven applicant.`,
-        },
-        {
-          type: 'callout',
-          tone: 'warning',
-          title: 'What If You Already Committed an API Key to Git?',
-          md: `Simply deleting \`.env\` in a later commit does **not** erase it — bots scrape public GitHub commit history within seconds. If a real key was ever pushed publicly: **(1) Revoke and rotate the credential immediately**, then **(2) rewrite history** (e.g., \`git filter-repo\`) or recreate the repo cleanly.`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m3-l1-q1',
-              prompt:
-                'A hiring manager has 60 seconds to inspect your flagship data engineering GitHub repo. Which combination creates the **strongest immediate engineering signal**?',
-              options: [
-                'A 900-line Jupyter notebook with 25 matplotlib charts and a 2-sentence README',
-                'A clean README featuring a Mermaid architecture diagram, a live passing GitHub Actions CI badge, explicit "Why Not X?" trade-offs, and single-command local Quickstart + test verification',
-                'Committing a 400 MB raw CSV file and all virtual environment packages so reviewers do not have to install anything',
-                'Forking 20 popular open-source data repositories so your contribution graph looks busy',
-              ],
-              answer: 1,
-              explanation:
-                'Architecture clarity, green automated CI tests, documented engineering trade-offs, and reproducible local setup prove production discipline within 60 seconds. Committing giant raw data or `.venv/` folders signals poor Git hygiene.',
-              tags: ['portfolio-credibility', 'readme-design'],
-            },
-            {
-              kind: 'truefalse',
-              id: 'p9-m3-l1-q2',
-              prompt:
-                'Running `git rm .env && git commit -m "remove secrets"` is sufficient to protect an AWS secret key that was previously pushed to a public GitHub repository.',
-              answer: false,
-              explanation:
-                'False! Previous commits remain publicly readable in Git history and automated credential scrapers harvest leaked keys in seconds. You must immediately revoke/rotate the leaked key AND scrub history.',
-              tags: ['git-hygiene', 'security-secrets'],
-            },
-          ],
         },
         {
           type: 'exercise',
@@ -284,6 +322,21 @@ echo "## Quickstart" >> README.md`,
           title: 'Git Documentation — gitignore Patterns',
           url: 'https://git-scm.com/docs/gitignore',
           publisher: 'Git Project',
+        },
+        {
+          title: 'Git Documentation — git log (the -S pickaxe option)',
+          url: 'https://git-scm.com/docs/git-log',
+          publisher: 'Git Project',
+        },
+        {
+          title: 'GitHub Docs — Removing sensitive data from a repository',
+          url: 'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository',
+          publisher: 'GitHub',
+        },
+        {
+          title: 'GitHub Docs — About push protection',
+          url: 'https://docs.github.com/en/code-security/secret-scanning/introduction/about-push-protection',
+          publisher: 'GitHub',
         },
         {
           title: 'Conventional Commits 1.0.0 Specification',
@@ -431,14 +484,27 @@ services:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       retries: 5
-  rustfs:
-    image: rustfs/rustfs:latest
-    mem_limit: 384m
+  rustfs:                       # local S3 (Apache-2.0); pinned tag verified for amd64 + arm64
+    image: rustfs/rustfs:1.0.7
+    mem_limit: 384m             # idles near 30 MB; the cap is a safety net
     profiles: ["lite", "full"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]   # S3 API + console (/rustfs/console/)
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ACCESS_KEY: \${RUSTFS_ACCESS_KEY:-rustfsadmin}   # practice defaults; override in .env
+      RUSTFS_SECRET_KEY: \${RUSTFS_SECRET_KEY:-rustfsadmin}
+    volumes: ["rustfs_data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 10s
+      retries: 5
+      start_period: 20s
   kafka:
     image: apache/kafka:4.0.0
     mem_limit: 1024m
     profiles: ["full"]  # Opt-in streaming profile — keeps lite profile under 1 GB RAM!
+volumes:
+  rustfs_data:
 \`\`\`
 
 Pair that with a crisp **\`Makefile\`** exposing four self-documenting targets (\`make setup\`, \`make up-lite\`, \`make check\`, \`make down\`) so reviewers run one command instead of deciphering 12 paragraphs of manual instructions.
@@ -781,11 +847,32 @@ GitHub automatically renders a custom intro banner on your profile page when **a
    - **Direct links:** LinkedIn, technical blog/notes (optional), contact email.
 
 ### Commit History Hygiene Before Sharing Publicly
-Reviewers often click **Commits** to check whether you work like a professional engineer. A history reading \`fix\`, \`fix2\`, \`asdf\`, \`wip\`, \`final final\` hurts credibility. Before showcasing a repo, use \`git rebase -i\` on feature branches and write clear **Conventional Commits** (\`feat(ingest): add exponential backoff for HTTP 429\`, \`test(dbt): enforce unique order_id contract\`, \`docs(readme): add Mermaid architecture and capacity math\`).
-
----
-
-## The 5-Minute Architectural Defense Script
+Reviewers often click **Commits** to check whether you work like a professional engineer. A history reading \`fix\`, \`fix2\`, \`asdf\`, \`wip\`, \`final final\` hurts credibility. Before showcasing a repo, use \`git rebase -i\` on feature branches and write clear **Conventional Commits** (\`feat(ingest): add exponential backoff for HTTP 429\`, \`test(dbt): enforce unique order_id contract\`, \`docs(readme): add Mermaid architecture and capacity math\`).`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m3-l3-q1',
+              prompt:
+                'Which condition is REQUIRED by GitHub for your special Profile README to appear on your main GitHub profile page?',
+              options: [
+                'The repository must be named `portfolio` and marked Private',
+                'The repository must be **Public**, named identically to your exact GitHub username, and contain a non-empty root `README.md`',
+                'You must pay for GitHub Pro',
+                'It must contain at least 50 commits',
+              ],
+              answer: 1,
+              explanation:
+                'GitHub displays the profile README only when a public repository matching your exact username contains a non-empty root `README.md`.',
+              tags: ['github-profile', 'portfolio-credibility'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## The 5-Minute Architectural Defense Script
 
 When an interviewer says *"Walk me through a data project you're proud of"*, do **not** read your folder tree file-by-file! Use this exact 5-minute arc on your flagship **\`production-platform\`**:
 
@@ -795,11 +882,32 @@ When an interviewer says *"Walk me through a data project you're proud of"*, do 
 - **Minute 4 — Proof of Quality, Testing & Observability:** Show your green GitHub Actions CI run (\`ruff\`, \`mypy\`, \`pytest\`, \`dbt test\` / Soda contracts) and demonstrate how bad input data fails the gate *before* publishing to Gold.
 - **Minute 5 — What Changes at 100x Scale:** *"Today this runs locally on an 8 GB laptop via Docker/LocalStack for $0. At 100x scale (100k events/sec), I would scale Kafka to 32+ partitions, add a ClickHouse hot path for sub-minute funnels, and apply S3 Intelligent-Tiering/Glacier lifecycle rules after 90 days."*
 
-> **Pro tip:** Record a crisp **2-minute silent or narrated screen capture** (GIF or Loom link in README) showing \`docker compose up\` → pipeline execution → green tests → final dashboard/lineage UI. Recruiters and busy directors LOVE a 2-minute visual proof that the system actually runs.
-
----
-
-## Worked Example: High-Signal GitHub Profile README & Commit Cleanup
+> **Pro tip:** Record a crisp **2-minute silent or narrated screen capture** (GIF or Loom link in README) showing \`docker compose up\` → pipeline execution → green tests → final dashboard/lineage UI. Recruiters and busy directors LOVE a 2-minute visual proof that the system actually runs.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p9-m3-l3-q2',
+              prompt:
+                'During a 5-minute portfolio project walkthrough in an interview, which presentation approach creates the highest senior engineering signal?',
+              options: [
+                'Opening every Python file in VS Code and reading import statements line by line',
+                'Following a structured arc: Business Problem & SLO -> Mermaid Architecture & Trade-offs -> Hardest Bug Solved -> CI/Test Proof -> What Changes at 100x Scale',
+                'Listing every library in `requirements.txt` in alphabetical order',
+                'Apologizing that it is "just a personal learning project"',
+              ],
+              answer: 1,
+              explanation:
+                'Framing your project around business requirements, deliberate engineering trade-offs, verified quality gates, and scaling foresight mirrors how senior engineers lead real design reviews.',
+              tags: ['portfolio-defense', 'interview-communication'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Worked Example: High-Signal GitHub Profile README & Commit Cleanup
 
 ### 1. Copy-Paste Profile README Template (\`<username>/<username>/README.md\`)
 \`\`\`markdown
@@ -845,43 +953,6 @@ feat(ingest): add Pydantic validation and dead-letter queue routing with unit te
           tone: 'warning',
           title: 'Never Rebase Shared Public Branches After Collaboration',
           md: `Interactive rebasing (\`git rebase -i\`) is fantastic for cleaning up your **local un-pushed feature branch** before opening a PR. Once commits are merged into a shared \`main\` branch that others have pulled, avoid force-pushing rewritten history — prefer clean new atomic commits instead.`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p9-m3-l3-q1',
-              prompt:
-                'Which condition is REQUIRED by GitHub for your special Profile README to appear on your main GitHub profile page?',
-              options: [
-                'The repository must be named `portfolio` and marked Private',
-                'The repository must be **Public**, named identically to your exact GitHub username, and contain a non-empty root `README.md`',
-                'You must pay for GitHub Pro',
-                'It must contain at least 50 commits',
-              ],
-              answer: 1,
-              explanation:
-                'GitHub displays the profile README only when a public repository matching your exact username contains a non-empty root `README.md`.',
-              tags: ['github-profile', 'portfolio-credibility'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p9-m3-l3-q2',
-              prompt:
-                'During a 5-minute portfolio project walkthrough in an interview, which presentation approach creates the highest senior engineering signal?',
-              options: [
-                'Opening every Python file in VS Code and reading import statements line by line',
-                'Following a structured arc: Business Problem & SLO -> Mermaid Architecture & Trade-offs -> Hardest Bug Solved -> CI/Test Proof -> What Changes at 100x Scale',
-                'Listing every library in `requirements.txt` in alphabetical order',
-                'Apologizing that it is "just a personal learning project"',
-              ],
-              answer: 1,
-              explanation:
-                'Framing your project around business requirements, deliberate engineering trade-offs, verified quality gates, and scaling foresight mirrors how senior engineers lead real design reviews.',
-              tags: ['portfolio-defense', 'interview-communication'],
-            },
-          ],
         },
         {
           type: 'exercise',
@@ -1117,7 +1188,7 @@ grep production-platform README.md`,
         'How should you design local reproducibility for a portfolio repo when reviewers might run it on an Apple Silicon Mac or an 8 GB Linux laptop?',
       options: [
         'Require a paid AWS account and hardcode your personal S3 bucket name',
-        'Provide a single-command local mode (`docker compose up` with LocalStack Hobby / RustFS / Garage or DuckDB + synthetic seed data) with memory limits and a clean teardown command',
+        'Provide a single-command local mode (`docker compose up` with LocalStack Hobby / RustFS or DuckDB + synthetic seed data) with memory limits and a clean teardown command',
         'Tell reviewers to manually download 12 datasets from private links',
         'Only support x86-64 Windows PowerShell',
       ],

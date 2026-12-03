@@ -1565,7 +1565,7 @@ Your job is to build a modern **Apache Airflow 3.x** orchestrated pipeline using
       'Test both pure-Python ETL partition logic and Airflow `DagBag` structural integrity (zero import errors, retry policies, no dynamic `datetime.now()` start dates) in `pytest`',
     ],
     requirements: [
-      'Provide a memory-capped `docker-compose.yml` running Airflow 3 (`LocalExecutor`/`standalone`, `mem_limit: 2g`, `AIRFLOW__CORE__PARALLELISM=4`) + PostgreSQL 16 (`mem_limit: 512m`) with healthchecks',
+      'Provide a memory-capped `docker-compose.yml` running Airflow 3 (`LocalExecutor`/`standalone`, `mem_limit: 2g`, `AIRFLOW__CORE__PARALLELISM=4`) + PostgreSQL 17 (`mem_limit: 512m`) with healthchecks',
       'Separate pure-Python ETL business logic (`src/etl_core/tasks.py`) from Airflow DAG definitions (`dags/`) so core transforms test in < 1 second without Airflow running',
       'Producer DAG (`dags/kestrel_ingest_dag.py`): scheduled daily (`@daily`, `catchup=False`), extracts/validates the `logical_date` partition, writes to Bronze/staging idempotently, and declares `outlets=[BRONZE_ORDERS_ASSET]`',
       'Consumer DAG (`dags/kestrel_transform_dag.py`): scheduled strictly on `schedule=[BRONZE_ORDERS_ASSET]` (data-aware Asset scheduling, zero arbitrary cron offsets!), builds the Silver/Gold partition idempotently',
@@ -1587,7 +1587,7 @@ Your job is to build a modern **Apache Airflow 3.x** orchestrated pipeline using
         T4["@task quality_gate<br/>(Row count + zero dupes)"]
     end
 
-    PG[("PostgreSQL 16<br/>Metadata + Warehouse")]
+    PG[("PostgreSQL 17<br/>Metadata + Warehouse")]
 
     T1 -->|Pass partition URI via XCom| T2
     T2 -->|Emits Asset Event| ASSET
@@ -1595,7 +1595,7 @@ Your job is to build a modern **Apache Airflow 3.x** orchestrated pipeline using
     T3 --> T4
     T2 --> PG
     T4 --> PG`,
-    technologies: ['Apache Airflow 3.x (TaskFlow & Assets)', 'Python 3.12+', 'PostgreSQL 16', 'Docker Compose', 'uv', 'pytest', 'ruff'],
+    technologies: ['Apache Airflow 3.x (TaskFlow & Assets)', 'Python 3.12+', 'PostgreSQL 17', 'Docker Compose', 'uv', 'pytest', 'ruff'],
     starterFiles: {
       'README.md': `# Kestrel Goods — Airflow 3 Asset-Orchestrated ETL
 
@@ -1605,14 +1605,22 @@ Airflow 3.x TaskFlow + Asset-driven ETL pipeline with exponential retries, parti
 
 ### Option A: Memory-Capped Docker Compose (macOS Apple Silicon & Linux, <= 2.5 GB RAM)
 \`\`\`bash
+# Linux only: run the containers as your own user so ./dags, ./src and ./data stay writable
+echo "AIRFLOW_UID=$(id -u)" > .env
 docker compose up -d
-# Airflow 3 UI available at http://localhost:8080 (check container logs for generated admin password)
+# Airflow 3.4 UI at http://localhost:8080, user "admin"; the generated password is printed in the logs:
+docker compose logs airflow | grep "Password for user"
 \`\`\`
 
 ### Option B: Lightweight Native \`uv\` Install (Recommended for 8 GB Ryzen 3 Linux)
 Running Airflow 3 natively inside a \`uv\` venv avoids Docker daemon overhead (~1.0–1.4 GB RAM instead of ~2.2 GB):
 \`\`\`bash
-uv venv .venv && source .venv/bin/activate
+uv venv .venv --python 3.12 && source .venv/bin/activate
+# Install Airflow with the official constraints file for your exact Airflow + Python versions
+AIRFLOW_VERSION=3.4.0
+PYTHON_VERSION="$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+uv pip install "apache-airflow==\${AIRFLOW_VERSION}" \\
+  --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-\${AIRFLOW_VERSION}/constraints-\${PYTHON_VERSION}.txt"
 uv pip install -e ".[dev]"
 export AIRFLOW_HOME="$(pwd)/.airflow"
 export AIRFLOW__CORE__DAGS_FOLDER="$(pwd)/dags"
@@ -1624,7 +1632,9 @@ airflow standalone
 ## Running Tests & Backfills
 \`\`\`bash
 make test
-# Inside Airflow container or native venv:
+# Inside the Airflow container (docker compose exec airflow ...) or the native venv.
+# New Dags start paused, so unpause first:
+airflow dags unpause kestrel_ingest_orders
 airflow backfill create \\
   --dag-id kestrel_ingest_orders \\
   --from-date 2026-11-01 \\
@@ -1638,7 +1648,7 @@ airflow backfill create \\
 `,
       'docker-compose.yml': `services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kestrel-airflow-pg
     mem_limit: 512m
     environment:
@@ -1654,9 +1664,10 @@ airflow backfill create \\
       - pg_airflow_data:/var/lib/postgresql/data
 
   airflow:
-    image: apache/airflow:3.0.0-python3.12
+    image: apache/airflow:3.4.0-python3.12
     container_name: kestrel-airflow-standalone
     mem_limit: 2g
+    user: "\${AIRFLOW_UID:-50000}:0"
     depends_on:
       postgres:
         condition: service_healthy
@@ -1679,6 +1690,7 @@ airflow backfill create \\
       interval: 15s
       timeout: 5s
       retries: 10
+      start_period: 60s
 
 volumes:
   pg_airflow_data:
@@ -1698,7 +1710,7 @@ dependencies = [
 
 [project.optional-dependencies]
 airflow = [
-  "apache-airflow>=3.0.0",
+  "apache-airflow==3.4.0",   # install with the 3.4.0 constraints file (see README)
 ]
 dev = [
   "pytest>=8.0",
@@ -1879,8 +1891,9 @@ def test_dagbag_has_zero_import_errors() -> None:
       },
       {
         title: 'Execute a 4-day backfill using Airflow 3 CLI',
-        md: `Run:
+        md: `Run (new Dags start paused, so unpause first; in Docker prefix each command with \`docker compose exec airflow\`):
 \`\`\`bash
+airflow dags unpause kestrel_ingest_orders
 airflow backfill create \\
   --dag-id kestrel_ingest_orders \\
   --from-date 2026-11-01 \\

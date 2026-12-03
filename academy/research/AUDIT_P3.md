@@ -17,7 +17,7 @@ Date: 2026-12-03. Scope: `src/content/phases/p3-sql-databases.ts` and `src/conte
 | Window frames (`ROWS/RANGE/GROUPS`), ranking, `NTILE`, `LAG/LEAD` | covered | – | covered |
 | Sessionization, gaps-and-islands | covered | – | covered |
 | **Conversion funnels** | **thin** (exam only) | funnel section + strict-vs-ever-did + retention recipe + exercise | covered |
-| Retention cohorts | thin (a CTE example only) | recipe + pitfalls in funnel section (no graded exercise) | thin |
+| Retention cohorts | thin (a CTE example only) | full retention section in `p3-window-patterns` (cohort size, calendar-month offset, empty cells, young cohorts, time zones), 3 inline checks on the classic pitfalls and the graded exercise `p3-ex-retention-cohorts` (6 cohorts × 4 offsets, `resultMatches`) | covered |
 | JSONB `->`, `->>`, `#>>`, unnesting | covered | added `JSON_TABLE`, indexing (GIN/jsonb_path_ops/expression), promotion, JSON null | covered (deeper) |
 | `ON CONFLICT` / `MERGE` idempotent loads | covered | added `MERGE … RETURNING`/`merge_action()` | covered |
 | Views, materialized views | covered | contracts, `security_invoker`, `WITH CHECK OPTION`, refresh design + exercise | covered |
@@ -42,13 +42,15 @@ New lessons: `p3-set-operations` (m3, after join pitfalls) and `p3-partitioning-
 
 Implementation: new files `p3/m3-set-operations.ts`, `p3/m6-partitioning.ts`, `p3/deepen.ts` (+ `deepen-b/c/d.ts`); `p3-sql-databases.ts` merges them (extra blocks appended after a lesson's existing blocks; objectives/mistakes/references merged). `estimatedHours` 78 → 88.
 
-Totals now: 6 modules, 27 lessons, ~39,200 teaching words (average ~1,450 per lesson), 86 lesson exercises (96 SQL exercises in total incl. assignments/exam, all validated: starter fails, solution passes), 131 inline questions.
+Totals before the second pass: 6 modules, 27 lessons, ~39,200 teaching words (average ~1,450 per lesson), 86 lesson exercises (96 SQL exercises in total incl. assignments/exam, all validated: starter fails, solution passes), 131 inline questions. The second pass added 7 graded exercises (`p3-ex-retention-cohorts`, `p3-ex-deferrable-swap`, `p3-ex-redundant-indexes`, `p3-ex-recursive-bom-explode`, `p3-ex-percentile-by-method`, `p3-ex-point-in-time-join`, `p3-ex-except-all-reconcile`) and 28 inline questions (3 on the retention pitfalls).
 
-**Not met:** the ≥1,500-word target is not reached by every lesson. Still below it (1,120–1,450 words, all complete with exercises and quizzes): `p3-null-three-valued-logic`, `p3-sorting-pagination-distinct`, `p3-inner-outer-joins`, `p3-self-cross-semi-anti-joins`, `p3-group-by-aggregates`, `p3-join-pitfalls-grouping-sets`, `p3-set-operations`, `p3-recursive-ctes`, `p3-window-functions`, `p3-keys-relationships-constraints`, `p3-normalization`, `p3-indexes`, `p3-partitioning-vacuum`, `p3-postgres-local-admin`. No retention-cohort graded exercise yet.
+**Second pass (2026-12-03, after the first audit):** every lesson that was still under 1,350 words was deepened with a section that teaches something new, in `p3/deepen-e.ts` (merged with earlier deepenings in `p3-sql-databases.ts`). Words before → after: `p3-null-three-valued-logic` 1124 → 1740 (CHECK passes NULL, GROUP BY/DISTINCT vs `=`, NULL join keys, sentinel values), `p3-keys-relationships-constraints` 1155 → 1798 (identity vs UUIDv4/UUIDv7 vs natural keys, deferrable constraints; exercise `p3-ex-deferrable-swap`), `p3-indexes` 1145 → 1645 (query-to-index recipe, redundant prefix rule; exercise `p3-ex-redundant-indexes`), `p3-recursive-ctes` 1193 → 1715 (bill-of-materials explosion, `SEARCH` clause, hierarchy designs; exercise `p3-ex-recursive-bom-explode`), `p3-group-by-aggregates` 1177 → 1613 (median/percentiles, ordered aggregates; exercise `p3-ex-percentile-by-method`), `p3-join-pitfalls-grouping-sets` 1198 → 1734 (point-in-time join to history tables, cardinality guard; exercise `p3-ex-point-in-time-join`), `p3-sorting-pagination-distinct` 1285 → 1576 (where the ORDER BY belongs), `p3-set-operations` 1292 → 1605 (`EXCEPT ALL` / `INTERSECT ALL`; exercise `p3-ex-except-all-reconcile`), `p3-window-functions` 1290 → 1620 (`WINDOW` clause, filtering on window results without `QUALIFY`), `p3-inner-outer-joins` 1349 → 1609 (`NATURAL JOIN`). `p3-window-patterns` gained the retention-cohort section and exercise (about 1,000 words, now 2,681).
+
+**Not met:** the ≥1,500-word target. No P3 lesson is below 1,350 words any more; the lessons still under 1,500 are `p3-self-cross-semi-anti-joins` (1,448), `p3-normalization` (1,370), `p3-postgres-local-admin` (1,368) and `p3-partitioning-vacuum` (1,353). All are complete with exercises and quizzes, so they were left alone rather than padded.
 
 ## 3. Link check
 
-All 92 distinct URLs in P3 (references + inline links) were requested with `curl -sIL -m 15`, retrying with GET: **all return HTTP 200**; no replacements were needed. Unverifiable: none. (`postgresql.org/docs/current/sql-wait-for.html` returned 404, so a claim based on `WAIT FOR LSN` was removed rather than cited.)
+All 92 distinct URLs in P3 (references + inline links) were requested with `curl -sIL -m 15`, retrying with GET: **all return HTTP 200**; no replacements were needed. Second pass: 10 new URLs (postgresql.org/docs/current: `functions-srf`, `functions-datetime`, `functions-uuid`, `sql-set-constraints`, `sql-createtable`, `catalog-pg-index`, `sql-dropindex`, `queries-with`, `ltree`, `functions-aggregate`, `rangetypes`, `sql-expressions`) were requested with `curl -sIL -m 15`: all HTTP 200. Unverifiable: none. (`postgresql.org/docs/current/sql-wait-for.html` returned 404, so a claim based on `WAIT FOR LSN` was removed rather than cited.)
 
 ## 4. Stale-fact check
 
@@ -62,5 +64,5 @@ Verified on 2026-12-03 against postgresql.org/support/versioning (current: **19.
 ## 5. Verification
 
 - `npx tsc -p tsconfig.app.json --noEmit`: no errors in P3 files.
-- `npx vite-node scripts/validate-content.ts --phase 3`: 96 ok / 0 failed (was 80).
+- `npx vite-node scripts/validate-content.ts --phase 3`: 103 ok / 0 failed (was 96 after the first pass, 80 before it).
 - `npx vitest run src/content/content.test.ts`: 29/29 pass (two duplicate question ids were found and renamed).

@@ -221,6 +221,7 @@ const lesson: Lesson = {
     'Name the common data quality dimensions and give a testable rule for each',
     'Write quality checks in Python that return the failing rows, not just a pass/fail flag',
     'Decide where in the pipeline to place checks and what should block a load versus only warn',
+    'Add freshness, volume and distribution monitoring that catches missing rows, and design alerts people act on',
     'Explain what a data contract is and who owns what',
     'Implement a contract validator that classifies records as valid or rejected with reasons',
   ],
@@ -499,6 +500,107 @@ assert validate_record({"n": 1.5}, c) == ["type:n"], "float is not an int"
           },
         ],
       },
+    },
+    {
+      type: 'text',
+      md: md`
+## Monitoring: the failures that no row-level test can see
+
+A table can pass every not-null, unique and accepted-values test and still be badly wrong, because those tests only look at rows that **exist**. Three kinds of problem are about rows that are *missing* or *shifted*:
+
+| Signal | Question it answers | Typical failure it catches |
+|---|---|---|
+| **Freshness** | Did the data arrive on time? | The scheduler skipped a run, a token expired, a file never landed |
+| **Volume** | Is the amount of data plausible? | An API returned an empty page after a key rotation, a filter dropped half the rows |
+| **Distribution** | Do the values look like they usually do? | A status that is normally 2% of rows is suddenly 40%, null rate on \`email\` jumps from 1% to 30% |
+
+### Freshness
+
+Compare *now* to the newest load time, against a threshold taken from the **business SLA** ("the dashboard must be no more than 26 hours old"), with some margin for retries:
+
+\`\`\`sql
+SELECT now() - max(loaded_at) > interval '26 hours' AS is_stale
+FROM silver_orders;
+\`\`\`
+
+Test the *pipeline's* clock (\`loaded_at\`) for "did our job run?" and the *event* clock (\`max(ordered_at)\`) for "is the source still producing?". They fail for different reasons and have different owners.
+
+### Volume
+
+A fixed minimum row count breaks the first quiet weekend. Compare with the same weekday in previous weeks, because most businesses have a weekly rhythm:
+
+\`\`\`sql
+WITH daily AS (
+  SELECT ordered_at::date AS d, count(*) AS n FROM silver_orders GROUP BY 1
+),
+baseline AS (
+  SELECT avg(n) AS avg_n FROM daily
+  WHERE extract(dow FROM d) = extract(dow FROM current_date)
+    AND d < current_date AND d >= current_date - 28
+)
+SELECT t.n AS today, round(b.avg_n) AS typical_same_weekday,
+       t.n < 0.8 * b.avg_n AS looks_too_low
+FROM daily t, baseline b
+WHERE t.d = current_date;
+\`\`\`
+
+If the last four Tuesdays averaged 10,200 orders, a Tuesday with 6,000 should alert while 9,100 should not. Pick the tolerance (here 20%) from the history of the metric, not from a guess; start simple, and move to learned baselines only when a static tolerance produces too many false alarms.
+
+### A failure story (PineCart, hypothetical but typical)
+
+The payments API key is rotated on Monday. The ingestion job gets a \`200 OK\` with an empty list and happily loads zero rows. Every row-level test passes (there are no bad rows), freshness passes (the job *did* run), and the revenue dashboard shows a flat line for two days until the finance team asks why. A volume check against the same weekday baseline would have paged someone within the hour, and a contract check that "an empty page for a non-empty date range is an error" would have stopped the load.
+
+### Alerts people actually respond to
+
+- Every check has an **owner** and a one-line **runbook** ("what to look at first").
+- Route by severity: blocking failures page, warnings go to a channel or ticket queue, informational checks feed a dashboard.
+- **A check that fires every week and is ignored is worse than no check**, because it trains the team to ignore the next one. Fix its threshold, fix the data, or delete it.
+- Record check **results** over time in a table (check name, run id, failing rows, status). Trends such as "null rate creeping up for three weeks" are visible only if the results are kept.
+`,
+    },
+    {
+      type: 'quiz',
+      questions: [
+        {
+          kind: 'mcq',
+          id: 'p4-q-dq-volume-baseline',
+          prompt: 'Why compare today\'s row count with the average of the SAME WEEKDAY in recent weeks rather than with a fixed minimum?',
+          options: [
+            'Because SQL cannot express a fixed minimum',
+            'Because most businesses have a weekly rhythm, so a fixed number either fires every weekend or misses a real drop on a busy day',
+            'Because weekdays are always larger than weekends',
+            'Because fixed numbers are slower to evaluate',
+          ],
+          answer: 1,
+          explanation:
+            'A fixed floor low enough to survive Sunday is too low to catch a 40% drop on Tuesday, and one that suits Tuesday alerts every Sunday. Comparing like with like removes the seasonality.',
+          tags: ['data-quality', 'monitoring', 'volume'],
+        },
+        {
+          kind: 'truefalse',
+          id: 'p4-q-dq-rows-pass-but-missing',
+          prompt: 'If every row-level test (not null, unique, accepted values) passes, you can conclude that no data is missing from the table.',
+          answer: false,
+          explanation:
+            'Row-level tests only inspect rows that exist. An empty page, a skipped run or an over-eager filter produces fewer rows, all of them valid. Volume and freshness checks exist to catch exactly that.',
+          tags: ['data-quality', 'completeness', 'monitoring'],
+        },
+        {
+          kind: 'mcq',
+          id: 'p4-q-dq-alert-fatigue',
+          prompt: 'A quality check fails about once a week with a message nobody acts on, and the team has started to ignore the alert channel. What is the best response?',
+          options: [
+            'Mute the channel',
+            'Fix the cause or the threshold of that check, or delete it, so every remaining alert is actionable',
+            'Add more checks of the same kind',
+            'Make the check blocking so people notice',
+          ],
+          answer: 1,
+          explanation:
+            'Alerts that are routinely ignored teach people to ignore the one that matters. Either the check is wrong (adjust it), the data is wrong (fix it), or the check is not valuable (remove it).',
+          tags: ['data-quality', 'alerting'],
+        },
+      ],
     },
     {
       type: 'text',

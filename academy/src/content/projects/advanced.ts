@@ -3038,7 +3038,7 @@ ORDER BY acquisition_channel;
   /* ====================================================================== */
   {
     id: 'lakehouse',
-    title: 'Modern Apache Iceberg Lakehouse (MinIO + REST Catalog + DuckDB / PyIceberg / Spark)',
+    title: 'Modern Apache Iceberg Lakehouse (RustFS + REST Catalog + DuckDB / PyIceberg / Spark)',
     level: 'advanced',
     phase: 8,
     tier: 'container',
@@ -3051,9 +3051,9 @@ ORDER BY acquisition_channel;
 - **Small-File Decay:** Frequent micro-batches create thousands of 100 KB Parquet files, slowing queries by 10x
 - **Audit & GDPR Gaps:** Financial auditors require exact historical "as-of snapshot" reconstructions, while GDPR Article 17 requires provable physical erasure of deleted customer records (including expiring old snapshots!)
 
-Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by **MinIO** object storage and an **Iceberg REST Catalog** — running fast and lean on **PyIceberg + DuckDB** (< 800 MB RAM, ideal for 8 GB laptops) with an optional **PySpark** multi-engine interop track — proving **ACID snapshots, time travel & rollback, in-place schema & partition evolution, bin-pack compaction, snapshot expiration, and GDPR erasure**.`,
+Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by **RustFS** object storage and an **Iceberg REST Catalog** — running fast and lean on **PyIceberg + DuckDB** (< 800 MB RAM, ideal for 8 GB laptops) with an optional **PySpark** multi-engine interop track — proving **ACID snapshots, time travel & rollback, in-place schema & partition evolution, bin-pack compaction, snapshot expiration, and GDPR erasure**.`,
     objectives: [
-      'Deploy an S3-compatible MinIO object store and an Apache Iceberg REST Catalog cleanly via Docker Compose (plus a zero-Docker SQLite catalog fallback)',
+      'Deploy an S3-compatible RustFS object store and an Apache Iceberg REST Catalog cleanly via Docker Compose (plus a zero-Docker SQLite catalog fallback)',
       'Inspect Apache Iceberg’s 5-layer metadata tree (`catalog → metadata.json → manifest list → manifest files → Parquet data files`) directly on object storage',
       'Implement Medallion Iceberg tables (Bronze append-only → Silver idempotent upsert/merge → Gold daily balances) queried interchangeably by PyIceberg, DuckDB, and optionally PySpark',
       'Execute zero-rewrite **in-place Schema Evolution** (add column, rename via Iceberg field IDs, widen `int → long`) and **Hidden Partition Evolution** (`months(txn_ts) → days(txn_ts)`)',
@@ -3061,8 +3061,8 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
       'Implement table maintenance (**small-file bin-pack compaction**, **snapshot expiration**, and **GDPR Article 17 physical erasure** verifying zero residual PII in active or retained snapshots)',
     ],
     requirements: [
-      'Run **MinIO** (`minio/minio`, capped at `384m`) + bucket bootstrap (`minio/mc`) + **Iceberg REST Catalog** (`tabulario/iceberg-rest`, capped at `384m`) via `docker-compose.yml` (~768 MB combined RAM; optional Spark profile commented for 16 GB machines)',
-      'Provide a catalog factory (`src/lakehouse/catalog.py`) supporting both `LAKEHOUSE_MODE=rest` (MinIO + REST Catalog) and `LAKEHOUSE_MODE=sqlite` (zero-Docker local filesystem fallback for 8 GB RAM laptops)',
+      'Run **RustFS** (`rustfs/rustfs:1.0.7`, capped at `384m`) + bucket bootstrap (`amazon/aws-cli`) + **Iceberg REST Catalog** (`tabulario/iceberg-rest`, capped at `384m`) via `docker-compose.yml` (~768 MB combined RAM; optional Spark profile commented for 16 GB machines)',
+      'Provide a catalog factory (`src/lakehouse/catalog.py`) supporting both `LAKEHOUSE_MODE=rest` (RustFS + REST Catalog) and `LAKEHOUSE_MODE=sqlite` (zero-Docker local filesystem fallback for 8 GB RAM laptops)',
       'Create Iceberg namespace `ledger` with `bronze_transactions` (append-only, hidden-partitioned by `months(txn_ts)`), `silver_transactions` (deduplicated & conformed with ACID upserts/overwrites), and `gold_daily_balances` (daily account balance rollup)',
       'Demonstrate **Schema Evolution**: append Batch 1 → add nullable column `risk_flag` and rename `memo` to `txn_memo` using Iceberg schema update APIs → append Batch 2 → prove Batch 1 rows still read cleanly with `risk_flag = NULL` and zero historical file rewrites',
       'Demonstrate **Partition Evolution**: evolve `bronze_transactions` partition spec in place from `months(txn_ts)` to `days(txn_ts)` → append Batch 3 → prove queries spanning old monthly files and new daily files prune partitions seamlessly',
@@ -3070,7 +3070,7 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
       'Demonstrate **Maintenance & GDPR Erasure**: compact 10+ small micro-batch files into consolidated files, delete a specific test customer (`account_id = "ACC-GDPR-99"`), expire pre-erasure snapshots, and verify zero retained snapshots or active files contain the erased account',
     ],
     architecture: `flowchart TD
-    Cat["Iceberg REST Catalog\n(tabulario/iceberg-rest or SQLite)\nAtomic Snapshot Pointer Swap"] <--> Meta["Iceberg Metadata Tree on MinIO\nmetadata.json -> Manifest Lists\n-> Manifests (Min/Max Stats) -> Parquet"]
+    Cat["Iceberg REST Catalog\n(tabulario/iceberg-rest or SQLite)\nAtomic Snapshot Pointer Swap"] <--> Meta["Iceberg Metadata Tree on RustFS\nmetadata.json -> Manifest Lists\n-> Manifests (Min/Max Stats) -> Parquet"]
     Ingest["Python / PyIceberg Writer\nACID Append + Overwrite/Merge\nSchema & Partition Evolution"] --> Cat
     Ingest --> Meta
     Meta --> Bronze["ledger.bronze_transactions\nHidden Partition: months -> days"]
@@ -3081,7 +3081,7 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
     technologies: [
       'Apache Iceberg (v2 Table Format)',
       'PyIceberg',
-      'MinIO (S3-Compatible Object Storage)',
+      'RustFS (S3-Compatible Object Storage)',
       'Iceberg REST Catalog',
       'DuckDB (iceberg extension)',
       'PyArrow & Apache Parquet',
@@ -3092,13 +3092,13 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
     starterFiles: {
       'README.md': `# HarborLedger Financial — Modern Apache Iceberg Lakehouse
 
-Local-first **Apache Iceberg v2 Lakehouse** on **MinIO + Iceberg REST Catalog** with **PyIceberg + DuckDB** (zero-JVM fast path under 800 MB RAM) and optional PySpark interop — demonstrating ACID snapshots, hidden partition evolution, schema evolution, time travel, compaction, and GDPR erasure.
+Local-first **Apache Iceberg v2 Lakehouse** on **RustFS + Iceberg REST Catalog** with **PyIceberg + DuckDB** (zero-JVM fast path under 800 MB RAM) and optional PySpark interop — demonstrating ACID snapshots, hidden partition evolution, schema evolution, time travel, compaction, and GDPR erasure.
 
 ## Setup
 
-### macOS (Apple Silicon / Intel) & Linux (Standard MinIO + REST Mode: ~768 MB RAM)
+### macOS (Apple Silicon / Intel) & Linux (Standard RustFS + REST Mode: ~768 MB RAM)
 \`\`\`bash
-# 1. Start MinIO (384m) + Iceberg REST Catalog (384m)
+# 1. Start RustFS (384m) + Iceberg REST Catalog (384m)
 docker compose up -d
 docker compose ps
 
@@ -3117,68 +3117,75 @@ make query-duckdb
 LAKEHOUSE_MODE=sqlite make run-lakehouse
 \`\`\`
 
-### MinIO Console & Inspection
-- MinIO Console: \`http://localhost:9001\` (user: \`minioadmin\`, pass: \`minioadmin\`)
+### RustFS Console & Inspection
+- RustFS Console: \`http://localhost:9001/rustfs/console/\` (user: \`rustfsadmin\`, pass: \`rustfsadmin\`)
 - Inspect \`s3://warehouse/ledger/bronze_transactions/metadata/\` to view real \`v*.metadata.json\`, \`snap-*.avro\` manifest lists, and Parquet data files!
 
 ## Learner TODOs
-- [ ] Inspect two consecutive \`*.metadata.json\` files in MinIO and explain how Iceberg achieves atomic snapshot isolation without renaming directories
+- [ ] Inspect two consecutive \`*.metadata.json\` files in RustFS and explain how Iceberg achieves atomic snapshot isolation without renaming directories
 - [ ] Explain why renaming a column in Iceberg does NOT rewrite Parquet data files (hint: Iceberg field IDs vs. column names)
 - [ ] Explain why GDPR Article 17 erasure in Iceberg requires **both** deleting/rewriting rows AND expiring historical snapshots before the erasure timestamp
 `,
       'docker-compose.yml': `services:
-  minio:
-    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
-    container_name: harbor-minio
+  rustfs:
+    image: rustfs/rustfs:1.0.7        # pinned; amd64 + arm64 verified on Docker Hub, 2026-12-03
+    container_name: harbor-rustfs
     mem_limit: 384m
-    command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: rustfsadmin   # practice credentials only
+      RUSTFS_SECRET_KEY: rustfsadmin
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"          # S3 API
+      - "127.0.0.1:9001:9001"          # console: http://localhost:9001/rustfs/console/
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
     volumes:
-      - harbor_minio_data:/data
+      - harbor_rustfs_data:/data       # named volume: the image runs as uid 10001 and owns it
 
-  minio-init:
-    image: minio/mc:RELEASE.2025-02-04T04-57-56Z
-    container_name: harbor-minio-init
+  rustfs-init:
+    image: amazon/aws-cli:2.43.2       # pinned; amd64 + arm64
+    container_name: harbor-rustfs-init
     depends_on:
-      minio:
+      rustfs:
         condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
+      AWS_DEFAULT_REGION: us-east-1
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 minioadmin minioadmin &&
-      mc mb --ignore-existing local/warehouse &&
-      exit 0
+      aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket warehouse 2>/dev/null ||
+      aws --endpoint-url http://rustfs:9000 s3 mb s3://warehouse
       "
 
   iceberg-rest:
-    image: tabulario/iceberg-rest:1.6.0
+    image: tabulario/iceberg-rest:1.6.0   # pinned; amd64 + arm64 (last published Aug 2024, fine for a local catalog)
     container_name: harbor-iceberg-rest
     mem_limit: 384m
     depends_on:
-      minio-init:
+      rustfs-init:
         condition: service_completed_successfully
     ports:
-      - "8181:8181"
+      - "127.0.0.1:8181:8181"
     environment:
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
       AWS_REGION: us-east-1
       CATALOG_WAREHOUSE: s3://warehouse/
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
-      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_ENDPOINT: http://rustfs:9000
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
 
 volumes:
-  harbor_minio_data:
+  harbor_rustfs_data:
 `,
       'pyproject.toml': `[build-system]
 requires = ["setuptools>=68"]
@@ -3187,7 +3194,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "harbor-lakehouse"
 version = "0.1.0"
-description = "Apache Iceberg v2 Lakehouse on MinIO with PyIceberg and DuckDB"
+description = "Apache Iceberg v2 Lakehouse on RustFS with PyIceberg and DuckDB"
 requires-python = ">=3.12"
 dependencies = [
   "pyiceberg[s3fs,pyarrow,sql-sqlite]>=0.8.1",
@@ -3231,7 +3238,7 @@ lint:
 `,
       'src/lakehouse/__init__.py': `"""HarborLedger Apache Iceberg Lakehouse package."""
 `,
-      'src/lakehouse/catalog.py': `"""Iceberg catalog loader supporting MinIO+REST (Docker) or zero-Docker SQLite fallback."""
+      'src/lakehouse/catalog.py': `"""Iceberg catalog loader supporting RustFS+REST (Docker) or zero-Docker SQLite fallback."""
 from __future__ import annotations
 
 import os
@@ -3258,9 +3265,9 @@ def get_catalog() -> Catalog:
         **{
             "type": "rest",
             "uri": os.environ.get("ICEBERG_REST_URI", "http://localhost:8181"),
-            "s3.endpoint": os.environ.get("MINIO_ENDPOINT", "http://localhost:9000"),
-            "s3.access-key-id": os.environ.get("MINIO_ACCESS_KEY", "minioadmin"),
-            "s3.secret-access-key": os.environ.get("MINIO_SECRET_KEY", "minioadmin"),
+            "s3.endpoint": os.environ.get("S3_ENDPOINT", "http://localhost:9000"),
+            "s3.access-key-id": os.environ.get("S3_ACCESS_KEY", "rustfsadmin"),
+            "s3.secret-access-key": os.environ.get("S3_SECRET_KEY", "rustfsadmin"),
             "s3.path-style-access": "true",
             "s3.region": "us-east-1",
         },
@@ -3315,8 +3322,8 @@ def test_sqlite_catalog_initializes(tmp_path: Path, monkeypatch) -> None:
     },
     tasks: [
       {
-        title: 'Launch MinIO + Iceberg REST Catalog (or zero-Docker SQLite mode)',
-        md: `Run \`make up\` and confirm MinIO (\`http://localhost:9001\`) and Iceberg REST (\`http://localhost:8181/v1/config\`) respond cleanly. On an 8 GB Linux machine with low free RAM, verify \`LAKEHOUSE_MODE=sqlite make test\` works with zero containers.`,
+        title: 'Launch RustFS + Iceberg REST Catalog (or zero-Docker SQLite mode)',
+        md: `Run \`make up\` and confirm RustFS (\`http://localhost:9001/rustfs/console/\`) and Iceberg REST (\`http://localhost:8181/v1/config\`) respond cleanly. On an 8 GB Linux machine with low free RAM, verify \`LAKEHOUSE_MODE=sqlite make test\` works with zero containers.`,
       },
       {
         title: 'Create ledger.bronze_transactions with hidden monthly partitioning',
@@ -3340,7 +3347,7 @@ def test_sqlite_catalog_initializes(tmp_path: Path, monkeypatch) -> None:
       },
       {
         title: 'Query Iceberg tables from DuckDB (multi-engine interop)',
-        md: `Implement \`src/lakehouse/query_duckdb.py\` loading DuckDB's \`iceberg\` + \`httpfs\` extensions to query \`ledger.gold_daily_balances\` directly from MinIO metadata (zero data copying!) and verify counts match PyIceberg.`,
+        md: `Implement \`src/lakehouse/query_duckdb.py\` loading DuckDB's \`iceberg\` + \`httpfs\` extensions to query \`ledger.gold_daily_balances\` directly from RustFS metadata (zero data copying!) and verify counts match PyIceberg.`,
       },
       {
         title: 'Compact small files, expire snapshots, and prove GDPR Article 17 erasure',
@@ -3360,14 +3367,14 @@ def test_sqlite_catalog_initializes(tmp_path: Path, monkeypatch) -> None:
       'In-browser Python autograde passes 100% of checks',
     ],
     expectedOutputs: [
-      'Running MinIO + Iceberg REST Catalog Docker Compose stack (plus zero-Docker SQLite mode)',
-      'Bronze, Silver, and Gold Apache Iceberg tables inspected in MinIO (`metadata.json`, manifests, Parquet)',
+      'Running RustFS + Iceberg REST Catalog Docker Compose stack (plus zero-Docker SQLite mode)',
+      'Bronze, Silver, and Gold Apache Iceberg tables inspected in RustFS (`metadata.json`, manifests, Parquet)',
       'DuckDB cross-engine SQL query output matching PyIceberg totals',
       'Passing `pytest -v` and `ruff check` runs',
       'Completed `README.md` with metadata-tree walkthrough, field-ID explanation, and GDPR snapshot-expiration rationale',
     ],
     rubric: [
-      { criterion: 'MinIO + Iceberg REST Catalog stack (and SQLite fallback) boots cleanly within 800 MB RAM', points: 15 },
+      { criterion: 'RustFS + Iceberg REST Catalog stack (and SQLite fallback) boots cleanly within 800 MB RAM', points: 15 },
       { criterion: 'Bronze, Silver, and Gold Iceberg tables implement ACID writes and multi-engine DuckDB read parity', points: 20 },
       { criterion: 'In-place Schema Evolution (add + rename) and Partition Evolution (months -> days) verified with zero historical rewrite', points: 20 },
       { criterion: 'Time-travel audit queries and bad-write snapshot rollback behave accurately', points: 15 },
@@ -3378,9 +3385,9 @@ def test_sqlite_catalog_initializes(tmp_path: Path, monkeypatch) -> None:
       'Add an optional PySpark 3.5/4.0 job writing to the exact same Iceberg REST Catalog (`org.apache.iceberg:iceberg-spark-runtime`) and query its snapshots from DuckDB to prove true open-table multi-engine interoperability',
       'Demonstrate Iceberg **Write-Audit-Publish (WAP)** branching: write to a staged branch `audit_branch`, run quality assertions, and fast-forward `main` only on 100% pass',
       'Compare Apache Iceberg v2 **Copy-on-Write (CoW)** vs. **Merge-on-Read (MoR)** positional delete files (and v3 Deletion Vectors) on update latency vs. read amplification',
-      'Implement an orphan-file detector comparing every `.parquet` path in MinIO against all file paths referenced by active manifest files',
+      'Implement an orphan-file detector comparing every `.parquet` path in RustFS against all file paths referenced by active manifest files',
     ],
-    hardware: 'Tuned specifically for lightweight machines: MinIO (`384m`) + Iceberg REST (`384m`) + Python PyIceberg/DuckDB run under **900 MB RAM** total — fast and responsive on the 8 GB Ryzen 3 3250U Linux laptop. For even lighter usage, `LAKEHOUSE_MODE=sqlite` runs with **zero Docker containers (~120 MB RAM)**. On the 16 GB MacBook Air M5, you can also enable the optional PySpark engine for full multi-engine testing.',
+    hardware: 'Tuned specifically for lightweight machines: RustFS (`384m`) + Iceberg REST (`384m`) + Python PyIceberg/DuckDB run under **900 MB RAM** total — fast and responsive on the 8 GB Ryzen 3 3250U Linux laptop. For even lighter usage, `LAKEHOUSE_MODE=sqlite` runs with **zero Docker containers (~120 MB RAM)**. On the 16 GB MacBook Air M5, you can also enable the optional PySpark engine for full multi-engine testing.',
     autograde: {
       kind: 'python',
       id: 'prj-lakehouse-check',
@@ -3704,7 +3711,7 @@ Your job is to architect, build, test, and document your **flagship \`production
       'Automate code quality, contract tests, dbt parse/test, and Terraform validation in GitHub Actions CI, and defend architectural trade-offs via ADRs and a 5-minute interview walkthrough',
     ],
     requirements: [
-      'Provide a modular `docker-compose.yml` with explicit **Compose profiles**: default `core` profile (`postgres:16-alpine` 384m + `minio` 384m <= 800 MB RAM for 8 GB laptops); optional `--profile streaming` (`apache/kafka:4.0.0` 512m); optional `--profile observability` (Marquez / Airflow 3 for 16 GB Mac)',
+      'Provide a modular `docker-compose.yml` with explicit **Compose profiles**: default `core` profile (`postgres:16-alpine` 384m + `rustfs` 384m <= 800 MB RAM for 8 GB laptops); optional `--profile streaming` (`apache/kafka:4.0.0` 512m); optional `--profile observability` (Marquez / Airflow 3 for 16 GB Mac)',
       'Define declarative data contracts (`contracts/orders_contract.yaml`, `contracts/clicks_contract.yaml`) specifying owner email, schema, PII columns, and quantitative SLO thresholds (`max_freshness_minutes`, `max_invalid_rate`, `min_row_count`)',
       'Build an idempotent ingestion + WAP validator (`src/platform/ingest.py`) that lands raw records into Bronze, quarantines contract violations into `quarantine_*` tables, and blocks Gold promotion if `CRITICAL` SLOs fail',
       'Build a **dbt-core** project (`dbt_project/`) modeling Silver deduplicated + SHA-256 PII-hashed tables, Gold daily KPI marts (`gold_daily_platform_kpis`), and a PII-masked analyst view (`vw_analyst_orders`) with schema tests (`unique`, `not_null`, `accepted_values`, `relationships`)',
@@ -3719,7 +3726,7 @@ Your job is to architect, build, test, and document your **flagship \`production
         Stream["Clickstream Events\nKafka 4.0 KRaft / Local Queue"] --> Gate
     end
 
-    subgraph Storage["2. Medallion Lakehouse (Postgres + MinIO / Iceberg)"]
+    subgraph Storage["2. Medallion Lakehouse (Postgres + RustFS / Iceberg)"]
         Gate -->|Valid| Bronze["Bronze Raw Tables\nImmutable Append-Only"]
         Gate -->|Violations| Quar["Quarantine Tables\nError Reason + Audit"]
         Bronze --> Silver["Silver Layer (dbt-core)\nDedup + SHA-256 PII Hash\nZero Raw Emails"]
@@ -3734,7 +3741,7 @@ Your job is to architect, build, test, and document your **flagship \`production
     end`,
     technologies: [
       'Python 3.12+ & uv',
-      'PostgreSQL 16 & MinIO',
+      'PostgreSQL 16 & RustFS',
       'dbt-core',
       'Apache Airflow 3.x (@asset)',
       'Apache Kafka 4.0 KRaft (Optional Profile)',
@@ -3758,7 +3765,7 @@ End-to-end, local-first & cloud-ready Data Engineering platform unifying batch o
 
 ### Core Lightweight Mode (8 GB Ryzen 3 Linux & Fast Local Dev — <= 800 MB RAM)
 \`\`\`bash
-# Starts ONLY Postgres 16 (384m) + MinIO (384m)
+# Starts ONLY Postgres 16 (384m) + RustFS (384m)
 docker compose up -d
 uv venv .venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
@@ -3803,19 +3810,28 @@ make run-pipeline
     volumes:
       - northstar_pg:/var/lib/postgresql/data
 
-  minio:
-    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
-    container_name: northstar-minio
+  rustfs:
+    image: rustfs/rustfs:1.0.7        # pinned; amd64 + arm64 verified on Docker Hub, 2026-12-03
+    container_name: northstar-rustfs
     mem_limit: 384m
-    command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: rustfsadmin   # practice credentials only
+      RUSTFS_SECRET_KEY: rustfsadmin
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"          # S3 API
+      - "127.0.0.1:9001:9001"          # console: http://localhost:9001/rustfs/console/
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     volumes:
-      - northstar_minio:/data
+      - northstar_rustfs:/data
 
   kafka:
     image: apache/kafka:4.0.0
@@ -3837,7 +3853,7 @@ make run-pipeline
 
 volumes:
   northstar_pg:
-  northstar_minio:
+  northstar_rustfs:
 `,
       'pyproject.toml': `[build-system]
 requires = ["setuptools>=68"]
@@ -4126,7 +4142,7 @@ def test_orders_contract_has_slo_and_pii_policy() -> None:
     tasks: [
       {
         title: 'Start the core Compose stack and validate YAML data contracts',
-        md: `Run \`make up-core\` (Postgres + MinIO under 800 MB RAM) and verify \`make test\` passes the starter contract test. Add \`contracts/clicks_contract.yaml\` mirroring \`contracts/orders_contract.yaml\` with explicit owner, schema, PII policy, and freshness/quality SLO thresholds.`,
+        md: `Run \`make up-core\` (Postgres + RustFS under 800 MB RAM) and verify \`make test\` passes the starter contract test. Add \`contracts/clicks_contract.yaml\` mirroring \`contracts/orders_contract.yaml\` with explicit owner, schema, PII policy, and freshness/quality SLO thresholds.`,
       },
       {
         title: 'Implement idempotent dual ingestion with Write-Audit-Publish quarantine',
@@ -4192,7 +4208,7 @@ def test_orders_contract_has_slo_and_pii_policy() -> None:
       'Add a GitHub Actions release/deploy workflow running `terraform plan` on PRs and posting the formatted cost/diff summary as a PR comment',
       'Record a tight 5-minute Loom/YouTube architectural walkthrough demoing live CI, lineage, failure recovery, and scale trade-offs and link it at the top of `README.md`',
     ],
-    hardware: 'Architected with **Docker Compose Profiles** so hardware never blocks you: on the **8 GB Ryzen 3 3250U Linux laptop**, run the default `core` profile (`postgres:16-alpine` 384m + `minio` 384m = **768 MB total**) paired with the lightweight Python runner (`make run-pipeline`) and JSONL OpenLineage emission — zero Airflow/Kafka/Marquez RAM bloat. On the **16 GB MacBook Air M5**, enable `--profile streaming` and optionally add Marquez/Airflow 3 containers for the full enterprise experience.',
+    hardware: 'Architected with **Docker Compose Profiles** so hardware never blocks you: on the **8 GB Ryzen 3 3250U Linux laptop**, run the default `core` profile (`postgres:16-alpine` 384m + `rustfs` 384m = **768 MB total**) paired with the lightweight Python runner (`make run-pipeline`) and JSONL OpenLineage emission — zero Airflow/Kafka/Marquez RAM bloat. On the **16 GB MacBook Air M5**, enable `--profile streaming` and optionally add Marquez/Airflow 3 containers for the full enterprise experience.',
     autograde: {
       kind: 'sql',
       id: 'prj-production-platform-check',

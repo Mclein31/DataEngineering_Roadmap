@@ -179,7 +179,7 @@ Traditionally, keeping 90 days of clickstream history in Kafka meant provisionin
 
 **Kafka Tiered Storage (KIP-405)** splits every partition log into two tiers:
 - **Local Tier (Broker NVMe/SSD):** Holds the active log segment and recent hours (e.g., \`local.retention.ms = 86400000\`, 24 hours) for sub-millisecond real-time tail reads straight from the OS page cache.
-- **Remote Tier (S3 / GCS / MinIO):** As soon as a log segment rolls, a background \`RemoteLogManager\` copies it once (not 3x!) to cheap cloud object storage (\`retention.ms = 7776000000\`, 90 days). Consumers replaying old data read transparently through the exact same Kafka fetch API without touching local broker page cache.
+- **Remote Tier (S3 / GCS / Azure Blob):** As soon as a log segment rolls, a background \`RemoteLogManager\` copies it once (not 3x!) to cheap cloud object storage (\`retention.ms = 7776000000\`, 90 days). Consumers replaying old data read transparently through the exact same Kafka fetch API without touching local broker page cache.
 
 ### Local Practice Setup (macOS Apple Silicon & Ubuntu/Debian Linux — 8 GB RAM Friendly)
 
@@ -907,13 +907,14 @@ assert not ok_t and len(errs_t) >= 1, "Type change must fail compatibility"`,
       title: 'Advanced Apache Spark 4: AQE, Skew, Unified Memory & Structured Streaming State',
       summary:
         'Optimize distributed Spark 4 batch and streaming jobs using AQE internals, key salting, unified executor memory tuning, RocksDB state stores, transformWithState, and lakehouse sinks.',
-      minutes: 50,
+      minutes: 70,
       tier: 'local',
       objectives: [
         'Explain how Spark Adaptive Query Execution (AQE) uses runtime shuffle statistics to coalesce partitions, switch join strategies, and split skewed partitions.',
         'Mitigate severe data skew beyond AQE using null isolation and salted joins.',
         'Calculate exact Spark executor memory pools (Reserved, Execution, Storage, User, Off-Heap Overhead) to diagnose spills and OOM kills.',
         'Design scalable Spark 4 Structured Streaming pipelines using RocksDB state stores, `transformWithState`, watermarks, and ACID Delta/Iceberg sinks.',
+        'Choose between Spark Structured Streaming (micro-batch and Real-time Mode) and Apache Flink using five workload properties, and record the decision in an ADR with a review trigger.',
       ],
       blocks: [
         {
@@ -1078,7 +1079,7 @@ Northstar Commerce triggers a recovery push notification if a shopper adds items
 ### Writing Streams to Iceberg & Delta Lake Sinks
 
 Writing a stream directly to Iceberg or Delta requires three production guardrails:
-1. **Durable \`checkpointLocation\`** on S3/GCS/MinIO (never \`/tmp\`!): Stores Kafka offsets + commit log so restarts resume with **exactly-once** sink commits.
+1. **Durable \`checkpointLocation\`** on S3/GCS/ADLS (never \`/tmp\`!): Stores Kafka offsets + commit log so restarts resume with **exactly-once** sink commits.
 2. **Choose \`trigger(processingTime="1 minute")\` or \`trigger(availableNow=True)\` carefully:** Micro-batching every 2 seconds writes **43,200 tiny Parquet files per partition per day** — catastrophic for query performance! Tune trigger intervals to match actual business SLA (often 1–5 minutes) and schedule asynchronous Iceberg \`rewrite_data_files\` / Delta \`OPTIMIZE\`.
 3. **Always pair stateful operators with \`.withWatermark("event_ts", "15 minutes")\`** so state older than \`max_event_ts - 15m\` is evicted continuously instead of growing forever until disk fills up.
 
@@ -1130,6 +1131,99 @@ pyspark --master "local[2]" \\
               explanation:
                 'Kubernetes kills the container with SIGKILL (Exit Code 137) when total RSS (JVM Heap + off-heap native memory) exceeds the pod limit. Both PySpark Python workers and RocksDB C++ block caches allocate *outside* the JVM heap, inside `spark.executor.memoryOverhead`.',
               tags: ['spark-memory', 'rocksdb-state'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Flink or Spark? A Decision Framework for Streaming Engines
+
+Teams lose weeks to this debate because they argue about brands. Argue about **five properties of your workload** instead. The facts below were checked against the Apache Spark docs (version 4.3.0 "latest") and the Apache Flink docs (2.3 stable; 1.20 is the LTS line) on 2026-12-03.
+
+### 1. Processing model and latency
+
+| | Spark Structured Streaming | Apache Flink |
+|---|---|---|
+| Default model | **Micro-batch**: the driver plans a small batch job, short-lived tasks run it, the driver commits, repeat. Per-batch scheduling sets a floor of roughly **100 ms** | **Record-at-a-time dataflow**: long-running operators; records flow through as they arrive |
+| Low-latency option | **Real-time Mode** (introduced in Spark 4.1.0): one long-running task per input partition, millisecond-scale latency, same API and exactly-once processing semantics | Native; no mode switch |
+| Real-time Mode limits today | Stateless queries since 4.1; **from 4.3.0** also \`dropDuplicates\`, streaming aggregations and the **JVM** \`transformWithState\`. **Not supported:** stream-stream joins, \`flatMapGroupsWithState\`, PySpark \`transformWithState\`, AQE; output mode must be \`update\`; the trigger duration is a **checkpoint interval** (minimum 5 s), not a latency target | Joins, windows, timers, CEP-style patterns all run in the same engine |
+
+Read the Spark row carefully: Real-time Mode closes the *latency* gap for filters, enrichment against a static table and keyed aggregations. It does not close the *feature* gap for streaming joins. A fraud rule that joins two live streams, or needs per-key timers beyond what the supported operators offer, still points to Flink.
+
+### 2. State and its backends
+
+- **Spark:** state lives in a state store. The default keeps it on the JVM heap; \`RocksDBStateStoreProvider\` moves it off-heap to local disk and is required for \`transformWithState\`. State is checkpointed per micro-batch, and since Spark 4.0 the State Data Source lets you read a checkpoint as a DataFrame (experimental).
+- **Flink:** \`HashMapStateBackend\` (on-heap, the default, fastest, bounded by cluster memory) or \`EmbeddedRocksDBStateBackend\` (serialized bytes on local disk, large state, and the only backend with **incremental checkpoints**). Flink 2.x also ships \`ForStStateBackend\` for disaggregated state on a remote file system, which the docs still mark **experimental**. Flink **savepoints** are a first-class, user-triggered way to stop a job, change it and resume from its state.
+- **Decision rule:** if state is a few GB per job and you already run Spark, the difference will not drive your choice. If state is hundreds of GB per job, or you must evolve a long-lived job with savepoints, Flink's tooling is the more mature fit.
+
+### 3. Exactly-once, honestly
+
+Both engines give **exactly-once state consistency** inside the engine: Flink with asynchronous barrier snapshots (a Chandy-Lamport variant), Spark by checkpointing offsets plus state per batch. Neither gives exactly-once **delivery** to an arbitrary sink for free:
+
+- Flink's docs state that end-to-end exactly-once requires sinks that are **transactional or idempotent**.
+- Spark's Real-time Mode docs warn that after a failure sinks **may receive duplicate records**; use an idempotent write (\`MERGE\` keyed on \`event_id\`, or Delta/Iceberg \`foreachBatch\` with the batch id) as in the sink lessons.
+
+So "Flink has exactly-once and Spark does not" is a myth; the design question is always *which sink, and how does it deduplicate*.
+
+### 4. Operations and cost
+
+| Concern | Spark | Flink |
+|---|---|---|
+| Who runs it | You probably already operate Spark for batch; streaming reuses the same images, security model and skills | A second runtime: its own cluster mode (session or application), HA setup, savepoint hygiene, upgrade procedure; a Kubernetes operator exists for it |
+| Cost shape | Micro-batch with \`availableNow\` can **run to completion and release the cluster**, so a "streaming" pipeline with a 30-minute SLA can cost like a batch job | A streaming job is an **always-on** deployment; you pay for its parallelism around the clock |
+| Staffing | Many data engineers know the DataFrame API; Flink SQL and the DataStream API are another skill to hire for | Strongest when a platform team owns streaming for several product teams |
+| Typical failure | Many tiny files from a 2-second trigger; state growth without watermark | Backpressure and checkpoint timeouts under skew; state size surprises with the heap backend |
+
+### 5. When each one wins
+
+**Choose Spark Structured Streaming when:**
+- Freshness SLA is **seconds to minutes** and the sink is a lakehouse table (Iceberg/Delta). Micro-batch is a natural fit for commits.
+- The pipeline joins streams to large batch tables, or must share code with batch backfills.
+- Your team knows Spark and has no streaming on-call rotation.
+- Latency must be milliseconds, but the query is **stateless or a keyed aggregation/dedup** and you can run Spark 4.3+: use Real-time Mode before introducing a second engine.
+
+**Choose Flink when:**
+- Latency in the **tens of milliseconds** is a product requirement **and** the logic needs stream-stream joins, complex per-key timers or pattern detection.
+- State is very large or long-lived and you need savepoints, rescaling and rich late-data handling (\`allowedLateness\`, side outputs) as everyday tools.
+- Streaming is the platform's core product, with a team to own it.
+
+**Choose neither** when a Kafka consumer, Kafka Streams app or a plain warehouse incremental model meets the SLA. Remember the capacity-math lesson: 3.3 events per second does not need a cluster.
+
+### Worked decision: two Northstar requirements, two answers
+
+1. **Order revenue per 5-minute window into Iceberg, freshness 3 minutes.** Spark micro-batch, \`trigger(processingTime="1 minute")\`, 10-minute watermark, \`append\` mode, nightly compaction. One engine, one skill set, tables ready for the BI layer.
+2. **Fraud score within 200 ms of checkout, joining the live payment stream with the live device-fingerprint stream and an in-memory velocity counter per card.** A stream-stream join plus per-key timers is outside Real-time Mode in Spark 4.3, so the choice is Flink (or a Kafka Streams service if the volume is moderate). The ADR should record the exact reason ("needs stream-stream join at < 200 ms") so that when Spark's Real-time Mode gains joins, the team knows what to re-evaluate.
+
+Write the decision as an ADR (see the case-studies lesson) and set a **review trigger**: re-open it when the Spark release notes announce stateful-join support in Real-time Mode or when state exceeds a size you can restore within the RTO.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p8-m1-l3-q-flink-spark-rtm',
+              prompt:
+                'Northstar needs a rule that alerts within 300 ms when a payment event matches a device-fingerprint event from a second live Kafka topic. The team runs Spark 4.3. What is the correct conclusion?',
+              options: [
+                'Use Spark micro-batch with a 100 ms trigger; Spark can always reach 300 ms',
+                'Use Spark Real-time Mode, because it supports every stateful operator including stream-stream joins',
+                'Real-time Mode does not support stream-stream joins, so the join requires Flink (or a different design); Real-time Mode alone cannot express this rule',
+                'Use Spark Continuous Processing, which is the recommended mode for new low-latency workloads',
+              ],
+              answer: 2,
+              explanation:
+                'Spark 4.3 Real-time Mode supports stateless queries, dropDuplicates, streaming aggregations and JVM transformWithState; stream-stream joins and flatMapGroupsWithState are not supported yet. Micro-batch has a floor around 100 ms of scheduling overhead and is not designed for a hard 300 ms join SLA, and the docs tell new low-latency workloads to prefer Real-time Mode over the experimental, at-least-once Continuous Processing.',
+              tags: ['flink-vs-spark', 'spark-real-time-mode'],
+            },
+            {
+              kind: 'truefalse',
+              id: 'p8-m1-l3-q-flink-exactly-once',
+              prompt:
+                'Because Flink checkpoints give exactly-once state consistency, a Flink job writing to an arbitrary REST API is automatically exactly-once end to end.',
+              answer: false,
+              explanation:
+                'Flink\'s docs say end-to-end exactly-once needs sinks that are transactional or idempotent. A REST API call that is not idempotent can be repeated after recovery. Spark has the same boundary: its Real-time Mode docs warn that sinks may see duplicates after a failure.',
+              tags: ['flink-vs-spark', 'exactly-once'],
             },
           ],
         },
@@ -1375,6 +1469,21 @@ assert res["emitted"] == expected, f"Expected {expected}, got {res['emitted']}"`
           url: 'https://spark.apache.org/docs/latest/tuning.html#memory-management-overview',
           publisher: 'Apache Software Foundation',
         },
+        {
+          title: 'Apache Spark — Structured Streaming Real-time Mode',
+          url: 'https://spark.apache.org/docs/latest/streaming/real-time-mode.html',
+          publisher: 'Apache Software Foundation',
+        },
+        {
+          title: 'Apache Flink — State Backends',
+          url: 'https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/',
+          publisher: 'Apache Software Foundation',
+        },
+        {
+          title: 'Apache Flink — Fault Tolerance via State Snapshots (exactly-once end to end)',
+          url: 'https://nightlies.apache.org/flink/flink-docs-stable/docs/learn-flink/fault_tolerance/',
+          publisher: 'Apache Software Foundation',
+        },
       ],
     },
   ],
@@ -1538,6 +1647,22 @@ assert res["emitted"] == expected, f"Expected {expected}, got {res['emitted']}"`
       explanation:
         '`.withWatermark(eventTimeCol, delayThreshold)` tracks the maximum observed event time minus the delay threshold, allowing Spark to finalize windows, emit Append-mode results, and drop expired state.',
       tags: ['structured-streaming', 'watermarking'],
+    },
+    {
+      kind: 'mcq',
+      id: 'p8-m1-q13',
+      prompt:
+        'A team runs Spark 4.3 and needs 50 ms alerts from a keyed aggregation over one Kafka topic, plus a second use case that must join two live streams under 200 ms. Which plan is the most defensible?',
+      options: [
+        'Spark Real-time Mode for the keyed aggregation; evaluate Flink (or a different design) for the stream-stream join, because Real-time Mode does not support it yet',
+        'Flink for both, because Spark can never go below one second',
+        'Spark micro-batch with a 10 ms trigger for both',
+        'Spark Continuous Processing for both because it supports stateful joins',
+      ],
+      answer: 0,
+      explanation:
+        'Real-time Mode (Spark 4.3) covers stateless queries, deduplication, streaming aggregations and JVM transformWithState at millisecond latency. Stream-stream joins are unsupported, so that use case needs another engine. Micro-batch has a roughly 100 ms floor, and Continuous Processing is experimental, stateless and at-least-once.',
+      tags: ['flink-vs-spark', 'spark-real-time-mode'],
     },
   ],
   assignment: {

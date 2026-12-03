@@ -59,11 +59,27 @@ You can inspect these raw objects anytime on a real machine with Git's "plumbing
 git cat-file -t HEAD      # Prints "commit"
 git cat-file -p HEAD      # Prints tree hash, parent hash, author, and message
 git ls-tree HEAD          # Lists all files/blobs in the commit's root tree
-\`\`\`
-
----
-
-## The Three Trees Mental Model
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m4-l1-q1',
+              prompt:
+                'In Git’s internal object model (`.git/objects`), which object stores the raw contents of a single file (without storing its filename)?',
+              options: ['Commit', 'Tree', 'Blob', 'Branch'],
+              answer: 2,
+              explanation:
+                'A **Blob** stores pure file content bytes. A **Tree** maps filenames and permissions to blob/subtree hashes, and a **Commit** points to a root tree plus parent commits and metadata.',
+              tags: ['git-internals'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## The Three Trees Mental Model
 
 Every daily Git command moves or compares snapshots between **three areas**:
 
@@ -84,13 +100,78 @@ flowchart LR
 ### Why Have a Staging Area at All?
 Suppose while fixing a bug in \`transform.py\`, you also edit a messy experimental scratch file \`notes.txt\`. Because of the **Staging Area**, you can run \`git add transform.py && git commit -m "fix: handle null discounts"\` to create a laser-focused commit—leaving \`notes.txt\` out cleanly!
 
-### Safe Undo: \`git restore --staged\` vs. \`git restore\`
+### Staging Part of a File, and the Four \`git diff\` Views
+
+The index works at **hunk** level, not only file level. If one file holds a real fix and a leftover debug line, \`git add -p\` walks you through each changed hunk and lets you stage only the good one:
+
+\`\`\`text
+$ git add -p transform.py
+@@ -12,6 +12,7 @@ def clean(df):
++    df = df.dropna(subset=["order_id"])
+Stage this hunk [y,n,q,a,d,s,e,?]? y
+@@ -40,3 +41,4 @@ def main():
++    print("DEBUG", df.shape)
+Stage this hunk [y,n,q,a,d,s,e,?]? n
+\`\`\`
+
+Answer \`y\` to stage, \`n\` to skip, \`s\` to split a large hunk into smaller ones, \`e\` to edit the patch by hand. The commit now contains the null-handling fix, and the \`print\` stays in your working tree (where \`git diff\` still shows it) until you delete it. This is the practical payoff of the staging area: your commits can be cleaner than your working directory.
+
+The most common beginner confusion is **"git diff shows nothing, but I changed things!"**, and it comes from not knowing which two snapshots each form compares:
+
+| Command | Compares | Empty output means |
+| :--- | :--- | :--- |
+| \`git diff\` | Working directory vs. **index** | Nothing *unstaged* (you may have staged everything) |
+| \`git diff --staged\` | **Index** vs. \`HEAD\` | Nothing is staged for the next commit |
+| \`git diff HEAD\` | Working directory vs. \`HEAD\` | No changes at all since the last commit |
+| \`git diff <commit-a> <commit-b>\` | Two commits | The two snapshots are identical |
+
+Right after \`git add transform.py\`, plain \`git diff\` is empty because the working copy and the index now match; \`git diff --staged\` is where the change appears.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m4-l1-q3',
+              prompt:
+                'Which command shows line-by-line differences between what you have **already staged** (`git add`) and the previous commit (`HEAD`)?',
+              options: [
+                '`git diff`',
+                '`git diff --staged`',
+                '`git status --all`',
+                '`git init`',
+              ],
+              answer: 1,
+              explanation:
+                'Plain `git diff` compares Working Directory vs. Staging Area. Adding `--staged` (or `--cached`) compares Staging Area vs. `HEAD`—letting you review exactly what your next commit will record.',
+              tags: ['git-staging'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Safe Undo: \`git restore --staged\` vs. \`git restore\`
 - **\`git restore --staged file.py\`:** Removes \`file.py\` from the Staging Area **without touching your edits on disk** (100% safe!).
-- **\`git restore file.py\`:** Overwrites your Working Directory file with the last staged/committed copy, **permanently discarding unsaved local edits**!
-
----
-
-## \`.gitignore\`: Protecting Secrets & Repo Health
+- **\`git restore file.py\`:** Overwrites your Working Directory file with the last staged/committed copy, **permanently discarding unsaved local edits**!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p1-m4-l1-q2',
+              prompt:
+                'Running `git restore --staged transform.py` removes `transform.py` from the staging area while keeping your latest edits intact in the working directory.',
+              answer: true,
+              explanation:
+                'True! `--staged` unstages the file safely without losing working-tree changes. By contrast, `git restore transform.py` (without `--staged`) discards local working-tree modifications.',
+              tags: ['git-staging'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## \`.gitignore\`: Protecting Secrets & Repo Health
 
 Place a plain-text **\`.gitignore\`** file at the root of every repository *before* your very first \`git add\`:
 
@@ -120,7 +201,58 @@ __pycache__/
 
 ---
 
-## Worked Walkthrough: Tracing a Commit Inside \`.git/objects\`
+### Debugging \`.gitignore\`: Why Is (or Isn't) This File Ignored?
+
+When a pattern does not behave, ask Git instead of guessing:
+
+\`\`\`bash
+git check-ignore -v data/raw/orders.csv
+# .gitignore:12:data/raw/        data/raw/orders.csv     <- file:line:pattern that matched
+git ls-files -ci --exclude-standard    # tracked files that your ignore rules say should NOT be tracked
+\`\`\`
+
+Two rules cause most surprises. First, **you cannot re-include a file whose parent directory is excluded**. This is documented in \`gitignore\`, and it breaks the common "ignore all data but keep one sample" attempt:
+
+\`\`\`gitignore
+# BROKEN: the directory itself is ignored, so Git never looks inside it
+data/
+!data/sample_orders.csv
+
+# WORKS: ignore the directory's *contents*, then re-include one file
+data/*
+!data/sample_orders.csv
+\`\`\`
+
+Second, machine-specific junk such as macOS's \`.DS_Store\` does not belong in every project's \`.gitignore\`. Put it in a personal global file once (\`git config --global core.excludesFile ~/.gitignore_global\`) and every repository on that machine ignores it.
+
+### Why a Deleted 200 MB File Still Weighs 200 MB
+
+Committing a large file and then deleting it in the next commit removes it from the *latest* snapshot only; every clone still downloads the old blob because history is permanent. You can see the cost directly:
+
+\`\`\`bash
+git count-objects -vH     # look at size-pack: the compressed size of all history
+\`\`\`
+
+Shrinking it means rewriting history (for example with the separate \`git-filter-repo\` tool) and force-pushing, which is disruptive for a team. That asymmetry is the real reason for the rule "decide what belongs in Git *before* the first \`git add\`".`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p1-m4-l1-q4',
+              prompt:
+                'To prevent Git from tracking local secret files (`.env`), Python caches (`__pycache__/`), and raw CSV dumps (`*.csv`), list those patterns in a root file named `___`.',
+              answers: [['.gitignore']],
+              explanation:
+                '`.gitignore` tells Git which untracked paths and file patterns to ignore automatically in `git status` and `git add`.',
+              tags: ['git-gitignore'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Worked Walkthrough: Tracing a Commit Inside \`.git/objects\`
 
 On your own MacBook or Linux workstation, you can verify Git's object model firsthand in 60 seconds:
 
@@ -178,63 +310,6 @@ When a production bug appears three weeks later, an atomic history lets you pinp
           tone: 'warning',
           title: 'Never Run `git add .` Blindly Without Checking `git status` First!',
           md: `Running \`git add .\` without inspecting \`git status\` is the #1 way beginners accidentally commit \`.env\` API keys, \`.DS_Store\` junk, or 500 MB CSV exports. Always run \`git status\` first, verify your \`.gitignore\`, and stage intentionally.`,
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m4-l1-q1',
-              prompt:
-                'In Git’s internal object model (`.git/objects`), which object stores the raw contents of a single file (without storing its filename)?',
-              options: ['Commit', 'Tree', 'Blob', 'Branch'],
-              answer: 2,
-              explanation:
-                'A **Blob** stores pure file content bytes. A **Tree** maps filenames and permissions to blob/subtree hashes, and a **Commit** points to a root tree plus parent commits and metadata.',
-              tags: ['git-internals'],
-            },
-            {
-              kind: 'truefalse',
-              id: 'p1-m4-l1-q2',
-              prompt:
-                'Running `git restore --staged transform.py` removes `transform.py` from the staging area while keeping your latest edits intact in the working directory.',
-              answer: true,
-              explanation:
-                'True! `--staged` unstages the file safely without losing working-tree changes. By contrast, `git restore transform.py` (without `--staged`) discards local working-tree modifications.',
-              tags: ['git-staging'],
-            },
-          ],
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m4-l1-q3',
-              prompt:
-                'Which command shows line-by-line differences between what you have **already staged** (`git add`) and the previous commit (`HEAD`)?',
-              options: [
-                '`git diff`',
-                '`git diff --staged`',
-                '`git status --all`',
-                '`git init`',
-              ],
-              answer: 1,
-              explanation:
-                'Plain `git diff` compares Working Directory vs. Staging Area. Adding `--staged` (or `--cached`) compares Staging Area vs. `HEAD`—letting you review exactly what your next commit will record.',
-              tags: ['git-staging'],
-            },
-            {
-              kind: 'fill',
-              id: 'p1-m4-l1-q4',
-              prompt:
-                'To prevent Git from tracking local secret files (`.env`), Python caches (`__pycache__/`), and raw CSV dumps (`*.csv`), list those patterns in a root file named `___`.',
-              answers: [['.gitignore']],
-              explanation:
-                '`.gitignore` tells Git which untracked paths and file patterns to ignore automatically in `git status` and `git add`.',
-              tags: ['git-gitignore'],
-            },
-          ],
         },
         {
           type: 'exercise',
@@ -405,6 +480,21 @@ git log --oneline`,
           url: 'https://git-scm.com/docs/gitignore',
           publisher: 'Git Project',
         },
+        {
+          title: 'Git Reference Manual — git-add(1) (interactive and patch mode)',
+          url: 'https://git-scm.com/docs/git-add',
+          publisher: 'Git Project',
+        },
+        {
+          title: 'Git Reference Manual — git-check-ignore(1)',
+          url: 'https://git-scm.com/docs/git-check-ignore',
+          publisher: 'Git Project',
+        },
+        {
+          title: 'Git Reference Manual — git-count-objects(1)',
+          url: 'https://git-scm.com/docs/git-count-objects',
+          publisher: 'Git Project',
+        },
       ],
     },
 
@@ -449,9 +539,32 @@ Modern data teams overwhelmingly prefer **Trunk-Based Development**:
   - \`fix/dedup-null-order-id\`
   - \`chore/bump-python-312\`
   - \`docs/update-oncall-runbook\`
-- Larger multi-week features are merged incrementally behind **feature flags** (e.g., \`ENABLE_V2_SCORING=false\`) so code integrates continuously without turning on incomplete behavior in production!
-
-### Core Branching & Merging Commands
+- Larger multi-week features are merged incrementally behind **feature flags** (e.g., \`ENABLE_V2_SCORING=false\`) so code integrates continuously without turning on incomplete behavior in production!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m4-l2-q1',
+              prompt:
+                'Why do modern data engineering teams favor **Trunk-Based Development** (short-lived branches merged quickly into `main`) over multi-week long-lived branches?',
+              options: [
+                'Git only allows creating 2 branches total',
+                'Short-lived branches drastically reduce schema drift, giant SQL/config merge conflicts, and delayed integration bugs',
+                'Trunk-Based Development forbids using Pull Requests or automated tests',
+                'Long-lived branches cannot run Python scripts',
+              ],
+              answer: 1,
+              explanation:
+                'Merging small, tested increments frequently (using feature flags when larger features take several days) keeps `main` continuously integrated and avoids painful multi-week merge conflicts.',
+              tags: ['git-branching'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Core Branching & Merging Commands
 
 \`\`\`bash
 # Create and switch to a new feature branch (modern git switch -c OR classic git checkout -b)
@@ -506,22 +619,6 @@ git config --global pull.rebase true
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m4-l2-q1',
-              prompt:
-                'Why do modern data engineering teams favor **Trunk-Based Development** (short-lived branches merged quickly into `main`) over multi-week long-lived branches?',
-              options: [
-                'Git only allows creating 2 branches total',
-                'Short-lived branches drastically reduce schema drift, giant SQL/config merge conflicts, and delayed integration bugs',
-                'Trunk-Based Development forbids using Pull Requests or automated tests',
-                'Long-lived branches cannot run Python scripts',
-              ],
-              answer: 1,
-              explanation:
-                'Merging small, tested increments frequently (using feature flags when larger features take several days) keeps `main` continuously integrated and avoids painful multi-week merge conflicts.',
-              tags: ['git-branching'],
-            },
             {
               kind: 'truefalse',
               id: 'p1-m4-l2-q2',
@@ -579,9 +676,26 @@ git reflog
 git checkout -b recovered-work e41b902
 \`\`\`
 
-Knowing \`git reflog\` takes all the fear out of Git: anything you have **committed** locally is almost never truly lost!
-
-### Safe Shared-Branch Rollback: \`git revert\` vs. \`git reset\` vs. \`git restore\`
+Knowing \`git reflog\` takes all the fear out of Git: anything you have **committed** locally is almost never truly lost!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p1-m4-l2-q4',
+              prompt:
+                'If you accidentally reset a local branch and appear to "lose" a previously committed change, you can locate its old commit hash using `git ___`.',
+              answers: [['reflog']],
+              explanation:
+                '`git reflog` records every movement of `HEAD` in your local repository, letting you recover any previously committed snapshot before garbage collection.',
+              tags: ['git-rebasing', 'git-recovery'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### Safe Shared-Branch Rollback: \`git revert\` vs. \`git reset\` vs. \`git restore\`
 What if a buggy SQL migration was **already merged and pushed to \`main\`**, and it is breaking the 06:00 AM production dbt run right now?
 - **NEVER run \`git reset --hard HEAD~1 && git push --force\` on \`main\`!** That rewrites shared history and breaks every teammate's checkout and CI audit trail.
 - **ALWAYS run \`git revert <bad-commit-sha>\` on shared branches!** \`git revert\` does **not** erase history; instead, it creates a **brand-new commit** that applies the exact inverse diff of the broken commit, preserving an immutable audit trail of both the bug and the rollback:
@@ -671,16 +785,6 @@ Suppose you and a teammate both edit \`models/orders.sql\` on Monday. Your teamm
               explanation:
                 'Rebasing rewrites commit hashes. Doing it on your private unpushed feature branch keeps history crisp; doing it on shared/pushed branches breaks every teammate’s clone.',
               tags: ['git-rebasing'],
-            },
-            {
-              kind: 'fill',
-              id: 'p1-m4-l2-q4',
-              prompt:
-                'If you accidentally reset a local branch and appear to "lose" a previously committed change, you can locate its old commit hash using `git ___`.',
-              answers: [['reflog']],
-              explanation:
-                '`git reflog` records every movement of `HEAD` in your local repository, letting you recover any previously committed snapshot before garbage collection.',
-              tags: ['git-rebasing', 'git-recovery'],
             },
           ],
         },
@@ -930,7 +1034,42 @@ flowchart LR
   MERGE --> TAG["6. Annotated Release Tag (v1.1.0)"]
 \`\`\`
 
-### The Data Engineer's Code Review Checklist
+### Inspect Before You Integrate (and Force-Push Safely)
+
+Because \`fetch\` changes nothing in your working files, make it a habit before you rebase or merge, and look at what arrived:
+
+\`\`\`bash
+git fetch origin
+git log --oneline HEAD..origin/main     # commits on main that you do not have yet
+git diff --stat HEAD...origin/main      # files changed on main since your branch diverged
+\`\`\`
+
+The three-dot form (\`A...B\`) compares \`B\` against the **merge base** of the two, so you see only what the other side did, not your own work in reverse. If you then rebase your feature branch onto \`origin/main\`, your local history no longer matches the copy on GitHub and a plain \`git push\` is rejected. Use \`git push --force-with-lease\` rather than \`--force\`: it refuses to overwrite the remote branch if someone pushed to it since your last fetch, so you cannot silently destroy a teammate's commit. Both are for **your own feature branch only**, never for a shared \`main\`.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m4-l3-q1',
+              prompt:
+                'How does `git fetch origin` differ from `git pull origin main`?',
+              options: [
+                '`git fetch` downloads remote commits/refs into `.git/` without modifying your working files or current branch, whereas `git pull` fetches AND immediately merges/rebases into your current branch',
+                '`git fetch` pushes your local commits to GitHub',
+                '`git pull` deletes `.gitignore` automatically',
+                'There is no difference; they are exact aliases',
+              ],
+              answer: 0,
+              explanation:
+                '`git fetch` is completely non-destructive—it updates remote-tracking refs (`origin/main`) so you can inspect incoming changes (`git log HEAD..origin/main`) before integrating them.',
+              tags: ['git-remotes'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `### The Data Engineer's Code Review Checklist
 
 Whether you are opening a Pull Request (keep PRs focused—ideally **< 300 lines changed**) or reviewing a teammate's PR, check these five data-specific risks before clicking **Approve**:
 
@@ -940,7 +1079,51 @@ Whether you are opening a Pull Request (keep PRs focused—ideally **< 300 lines
 4. **Performance & Cost:** Did an innocent SQL \`SELECT *\` or O(N²) Python loop slip in that will spike warehouse bills or OOM?
 5. **Security:** Are any API tokens, passwords, or customer PII hardcoded or logged in plaintext?
 
----
+### Worked Review: Spot the Blockers in a Ten-Line Diff
+
+A teammate "simplifies" the daily load. The PR is small, CI is green, and the author asks for a quick approval:
+
+\`\`\`diff
+--- a/sql/load_orders_daily.sql
++++ b/sql/load_orders_daily.sql
+-INSERT INTO analytics.orders_raw (order_id, amt, created_at)
+-SELECT order_id, amt, created_at
+-FROM   staging.orders
+-WHERE  created_at >= DATE '{{ ds }}' AND created_at < DATE '{{ ds }}' + 1;
++INSERT INTO analytics.orders_raw
++SELECT *
++FROM   staging.orders
++WHERE  created_at >= CURRENT_DATE - 1;
+\`\`\`
+
+Walk the five-point checklist and two real blockers appear. **Idempotency / backfill (checklist 2):** \`CURRENT_DATE - 1\` ties the load to the wall clock, so rerunning for last Tuesday is impossible, and a plain \`INSERT\` appends duplicates on any retry. **Schema contract (checklist 1):** \`INSERT\` with no column list plus \`SELECT *\` maps columns by position, so the day an upstream team adds or reorders a column the load either fails or writes values into the wrong fields. A good review comment names the risk, gives the evidence and proposes the fix ("restore the \`{{ ds }}\` window and replace the insert with delete-then-insert for that date in one transaction; list the columns explicitly"), rather than just writing "please revert". Green CI proved only that the SQL runs, which is exactly why these checks need a human.
+
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m4-l3-q5',
+              prompt:
+                'A PR changes a daily load from `WHERE created_at >= DATE \'{{ ds }}\' ...` with an explicit column list to `INSERT INTO analytics.orders_raw SELECT * FROM staging.orders WHERE created_at >= CURRENT_DATE - 1`. CI is green. Which TWO problems should block approval?',
+              options: [
+                '`CURRENT_DATE - 1` ties the load to the wall clock, so a rerun or backfill for another date is impossible, and a plain `INSERT` duplicates rows on retry',
+                '`INSERT` without a column list plus `SELECT *` maps columns by position, so an added or reordered upstream column corrupts or breaks the load',
+                'The SQL keywords are written in uppercase',
+                'The diff is only a few lines long, so it cannot contain a real defect',
+              ],
+              answer: [0, 1],
+              explanation:
+                'The first two are the data-specific risks from the checklist: idempotency/backfill and schema-contract drift. Passing CI shows the statement runs, not that it is safe to rerun or robust to upstream changes. Keyword case is a style nit, and small diffs are often the riskiest because they get rubber-stamped.',
+              tags: ['code-review', 'git-remotes'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `---
 
 ## Conventional Commits 1.0.0 & Semantic Versioning 2.0.0
 
@@ -966,17 +1149,77 @@ Vague commit histories (\`update\`, \`fix stuff\`, \`final\`) make debugging and
 When Northstar Commerce publishes its \`orders\` data pipeline package (or table schema contract):
 - **\`PATCH\` (1.2.0 → 1.2.1):** Fixed an off-by-one retry bug or sped up a SQL join; output schema and semantics are unchanged.
 - **\`MINOR\` (1.2.1 → 1.3.0):** Added a **new optional/nullable column** (\`coupon_code\`) or a new optional CLI flag. Existing downstream consumers keep working untouched!
-- **\`MAJOR\` (1.3.0 → 2.0.0):** **Dropped or renamed a column**, changed a column type incompatibly (\`INT → TEXT\`), or changed grain from 1 row per order to 1 row per line item. Downstream dashboards WILL break unless migrated!
-
-On a real Git host, mark releases with an **annotated tag** (never a bare lightweight tag for production releases):
+- **\`MAJOR\` (1.3.0 → 2.0.0):** **Dropped or renamed a column**, changed a column type incompatibly (\`INT → TEXT\`), or changed grain from 1 row per order to 1 row per line item. Downstream dashboards WILL break unless migrated!`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m4-l3-q3',
+              prompt:
+                'Adding a brand-new **nullable** column `coupon_code` to an analytical table without changing or removing existing columns corresponds to which SemVer bump from `v2.1.0`?',
+              options: [
+                'PATCH (`v2.1.1`)',
+                'MINOR (`v2.2.0`)',
+                'MAJOR (`v3.0.0`)',
+                'No version change allowed',
+              ],
+              answer: 1,
+              explanation:
+                'Adding a backward-compatible new capability (like an optional/nullable column) increments the **MINOR** version (`2.1.0 → 2.2.0`) and uses the `feat:` Conventional Commit type.',
+              tags: ['semver', 'conventional-commits'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `On a real Git host, mark releases with an **annotated tag** (never a bare lightweight tag for production releases):
 \`\`\`bash
 git tag -a v1.3.0 -m "Release v1.3.0: add nullable coupon_code column"
 git push origin v1.3.0
 \`\`\`
 
----
+### Renaming a Column Without a Flag Day: Expand, Migrate, Contract
 
-## Writing a Pipeline \`README.md\` That Your Future Self Loves
+A MAJOR version tells consumers "this will break you", but mature teams still avoid breaking everyone on the same morning. The standard pattern splits one risky rename into three safe releases:
+
+\`\`\`sql
+-- 1. EXPAND (v1.4.0, feat:)  new name appears next to the old one; nothing breaks
+ALTER TABLE analytics.orders ADD COLUMN order_total_usd NUMERIC(12,2);
+UPDATE analytics.orders SET order_total_usd = amt WHERE order_total_usd IS NULL;
+
+-- 2. MIGRATE (no release)  consumers move their queries; announce a removal date
+-- 3. CONTRACT (v2.0.0, feat!:)  only after nobody reads the old name
+ALTER TABLE analytics.orders DROP COLUMN amt;
+\`\`\`
+
+The MAJOR bump still happens, but only when the removal is real, and by then the owners of the dashboards have had weeks to move. How do you know nobody reads \`amt\`? Query logs and lineage tools list the readers of a column; "I did not see any complaints" is not evidence.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p1-m4-l3-q2',
+              prompt:
+                'Northstar Commerce’s `orders_pipeline` is at version `v1.4.2`. You **rename** an existing warehouse output column from `amt` to `order_total_usd`, which will break downstream BI queries until updated. Under Semantic Versioning 2.0.0 and Conventional Commits, what version bump and commit header apply?',
+              options: [
+                '`v1.4.3` with `fix: rename amt column`',
+                '`v1.5.0` with `feat: rename amt column`',
+                '`v2.0.0` with `feat(orders)!: rename amt to order_total_usd`',
+                '`v1.4.2` with `chore: rename column`',
+              ],
+              answer: 2,
+              explanation:
+                'Renaming or dropping a published column is a **breaking change** to downstream consumers—requiring a **MAJOR** bump (`1.4.2 → 2.0.0`) and `!` (or `BREAKING CHANGE:` footer) in Conventional Commits.',
+              tags: ['semver', 'conventional-commits'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: `## Writing a Pipeline \`README.md\` That Your Future Self Loves
 
 Every pipeline repository—including your portfolio projects—needs a crisp \`README.md\` answering six questions in under 2 minutes:
 1. **What it does & why** (1 paragraph + Mermaid architecture diagram)
@@ -1028,7 +1271,22 @@ When unsure whether a PR warrants a \`PATCH\`, \`MINOR\`, or \`MAJOR\` release, 
 | Update \`README.md\` or refactor internal helper | **None** | \`docs:\` / \`refactor:\` / \`chore:\` | Zero user-facing contract impact |
 
 ### Writing High-Signal Pull Request Descriptions
-Never open an empty PR with title \`updates\`. A 10-line PR description covering **What changed**, **Why**, **Schema/Backfill impact**, and **How it was verified** cuts review turnaround from 2 days to 15 minutes—and builds immediate credibility with senior engineers!`,
+Never open an empty PR with title \`updates\`. A 10-line PR description covering **What changed**, **Why**, **Schema/Backfill impact**, and **How it was verified** cuts review turnaround from 2 days to 15 minutes—and builds immediate credibility with senior engineers!
+
+\`\`\`markdown
+## What
+Add nullable \`coupon_code\` to \`analytics.orders_raw\` (feat, releases as v1.3.0).
+
+## Why
+Marketing needs coupon attribution for the Q4 campaign report (ticket DATA-212).
+
+## Schema / backfill impact
+Additive only; existing queries are unaffected. Backfill from 2026-10-01 fills the new column (about 2 minutes).
+
+## How verified
+\`uv run pytest -q\` (42 passed). Ran the load twice for 2026-11-14: row count identical (18,204) both times.
+\`\`\`
+`,
         },
         {
           type: 'callout',
@@ -1039,59 +1297,6 @@ Never open an empty PR with title \`updates\`. A 10-line PR description covering
         {
           type: 'quiz',
           questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m4-l3-q1',
-              prompt:
-                'How does `git fetch origin` differ from `git pull origin main`?',
-              options: [
-                '`git fetch` downloads remote commits/refs into `.git/` without modifying your working files or current branch, whereas `git pull` fetches AND immediately merges/rebases into your current branch',
-                '`git fetch` pushes your local commits to GitHub',
-                '`git pull` deletes `.gitignore` automatically',
-                'There is no difference; they are exact aliases',
-              ],
-              answer: 0,
-              explanation:
-                '`git fetch` is completely non-destructive—it updates remote-tracking refs (`origin/main`) so you can inspect incoming changes (`git log HEAD..origin/main`) before integrating them.',
-              tags: ['git-remotes'],
-            },
-            {
-              kind: 'mcq',
-              id: 'p1-m4-l3-q2',
-              prompt:
-                'Northstar Commerce’s `orders_pipeline` is at version `v1.4.2`. You **rename** an existing warehouse output column from `amt` to `order_total_usd`, which will break downstream BI queries until updated. Under Semantic Versioning 2.0.0 and Conventional Commits, what version bump and commit header apply?',
-              options: [
-                '`v1.4.3` with `fix: rename amt column`',
-                '`v1.5.0` with `feat: rename amt column`',
-                '`v2.0.0` with `feat(orders)!: rename amt to order_total_usd`',
-                '`v1.4.2` with `chore: rename column`',
-              ],
-              answer: 2,
-              explanation:
-                'Renaming or dropping a published column is a **breaking change** to downstream consumers—requiring a **MAJOR** bump (`1.4.2 → 2.0.0`) and `!` (or `BREAKING CHANGE:` footer) in Conventional Commits.',
-              tags: ['semver', 'conventional-commits'],
-            },
-          ],
-        },
-        {
-          type: 'quiz',
-          questions: [
-            {
-              kind: 'mcq',
-              id: 'p1-m4-l3-q3',
-              prompt:
-                'Adding a brand-new **nullable** column `coupon_code` to an analytical table without changing or removing existing columns corresponds to which SemVer bump from `v2.1.0`?',
-              options: [
-                'PATCH (`v2.1.1`)',
-                'MINOR (`v2.2.0`)',
-                'MAJOR (`v3.0.0`)',
-                'No version change allowed',
-              ],
-              answer: 1,
-              explanation:
-                'Adding a backward-compatible new capability (like an optional/nullable column) increments the **MINOR** version (`2.1.0 → 2.2.0`) and uses the `feat:` Conventional Commit type.',
-              tags: ['semver', 'conventional-commits'],
-            },
             {
               kind: 'truefalse',
               id: 'p1-m4-l3-q4',
@@ -1194,6 +1399,10 @@ git log --oneline`,
           fix: 'Run `git pull --rebase origin main` to fetch their commits and replay yours cleanly on top, verify tests pass, then `git push`.',
         },
         {
+          problem: 'After rebasing my feature branch, `git push` is rejected with `non-fast-forward` even though nobody else touched it.',
+          fix: 'Rebasing rewrote your commits, so your history legitimately differs from the remote copy. Run `git fetch` and confirm nobody else pushed to the branch, then `git push --force-with-lease` (never plain `--force`, and never on a shared `main`).',
+        },
+        {
           problem: 'I accidentally typed a typo in my last unpushed commit message.',
           fix: 'Run `git commit --amend -m "feat: corrected message"` (only on unpushed local commits!).',
         },
@@ -1213,6 +1422,16 @@ git log --oneline`,
           title: 'GitHub Docs — Pull Requests Reference',
           url: 'https://docs.github.com/en/pull-requests/reference/pull-requests',
           publisher: 'GitHub',
+        },
+        {
+          title: 'Git Reference Manual — git-push(1) (--force-with-lease)',
+          url: 'https://git-scm.com/docs/git-push',
+          publisher: 'Git Project',
+        },
+        {
+          title: 'Git Reference Manual — git-diff(1) (two-dot vs. three-dot ranges)',
+          url: 'https://git-scm.com/docs/git-diff',
+          publisher: 'Git Project',
         },
       ],
     },
