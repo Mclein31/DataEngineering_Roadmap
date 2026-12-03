@@ -352,7 +352,7 @@
    "label": "Browser e2e tests",
    "kind": "job",
    "layer": "backend",
-   "detail": "Playwright on Chromium against the production build: SQL timeout and recovery, session LRU notice, IndexedDB playground, Pyodide run and timeout, CLI, offline reload (11 of 11).",
+   "detail": "Playwright on Chromium against the production build: SQL timeout and recovery, session LRU notice, IndexedDB playground, Pyodide run and timeout, CLI, offline reload, no external requests (12 tests, served on 127.0.0.1 by vite preview).",
    "file": "academy/e2e/sql.spec.ts"
   },
   {
@@ -370,6 +370,46 @@
    "layer": "backend",
    "detail": "Fetches the pinned CDN files and app assets into Cache Storage and checks them.",
    "file": "academy/src/pwa/offline.ts"
+  },
+  {
+   "id": "app.storage",
+   "label": "Storage protection panel",
+   "kind": "component",
+   "layer": "frontend",
+   "detail": "Profile, Settings: shows whether the browser protects progress and offline files from eviction, asks for persistent storage and offers a progress export as a fallback.",
+   "file": "academy/src/pwa/StoragePanel.tsx"
+  },
+  {
+   "id": "svc.persistence",
+   "label": "Storage advice rules",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Pure logic that detects the browser and host kind and turns what the page can observe into dated, sourced advice about persistent storage.",
+   "file": "academy/src/pwa/persistence.ts"
+  },
+  {
+   "id": "svc.register",
+   "label": "SW registration and persist",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Registers ./sw.js in production builds, reports updates, and reads or requests navigator.storage persistence.",
+   "file": "academy/src/pwa/register.ts"
+  },
+  {
+   "id": "svc.exportprogress",
+   "label": "Progress file download",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Downloads the progress snapshot as academy-progress-DATE.json.",
+   "file": "academy/src/pwa/exportProgress.ts"
+  },
+  {
+   "id": "svc.e2enet",
+   "label": "e2e network isolation",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Answers pinned Pyodide and Mermaid CDN requests from local files, aborts and reports any other external request; e2e registry looks up lessons by id.",
+   "file": "academy/e2e/network.ts"
   },
   {
    "id": "svc.asyncrewrite",
@@ -783,6 +823,46 @@
    "label": "prefetches pinned files"
   },
   {
+   "from": "app.profile",
+   "to": "app.storage",
+   "label": "storage protection"
+  },
+  {
+   "from": "app.storage",
+   "to": "svc.persistence",
+   "label": "asks for advice"
+  },
+  {
+   "from": "app.storage",
+   "to": "svc.register",
+   "label": "reads and requests persist"
+  },
+  {
+   "from": "app.storage",
+   "to": "svc.exportprogress",
+   "label": "export fallback"
+  },
+  {
+   "from": "svc.exportprogress",
+   "to": "st.progress",
+   "label": "reads snapshot"
+  },
+  {
+   "from": "svc.register",
+   "to": "svc.sw",
+   "label": "registers"
+  },
+  {
+   "from": "job.e2e",
+   "to": "svc.e2enet",
+   "label": "isolates network"
+  },
+  {
+   "from": "svc.e2enet",
+   "to": "ext.cdn",
+   "label": "stubs CDN files"
+  },
+  {
    "from": "svc.python",
    "to": "svc.asyncrewrite",
    "label": "rewrites asyncio.run"
@@ -885,6 +965,18 @@
     "app.offline",
     "svc.offline",
     "svc.sw"
+   ]
+  },
+  {
+   "name": "Academy: protect progress from browser eviction",
+   "steps": [
+    "learner",
+    "app.dashboard",
+    "app.profile",
+    "app.storage",
+    "svc.register",
+    "svc.exportprogress",
+    "st.progress"
    ]
   },
   {
