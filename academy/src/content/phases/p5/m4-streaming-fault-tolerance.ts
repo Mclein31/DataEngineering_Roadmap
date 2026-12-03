@@ -789,6 +789,50 @@ assert r2 == {"batches_committed": 2, "state": {"A": 10}, "crashed": False}`,
 
 Every production Spark Structured Streaming or Flink job stores checkpoints in durable, versioned object storage (S3 / GCS / ADLS), enables RocksDB state storage for large joins/aggregations, and sets \`maxOffsetsPerTrigger\` before ever going live. That way, when an upstream producer replays 10 million messages at 2 AM, the pipeline calmly processes 50,000 messages per micro-batch until lag hits zero — without waking the on-call engineer.`,
         },
+        // p5-extra-marker-p5-stateful-streaming-checkpointing
+        {
+          type: 'text',
+          md: md`## Anatomy of a checkpoint and the rules for changing a running query
+
+A checkpoint directory is not a black box, and knowing its parts turns scary incidents into routine ones. For a Kafka → Spark → Delta job, the directory under \`checkpointLocation\` contains:
+
+| Path | Contents | What breaks if it is lost |
+|---|---|---|
+| \`offsets/\` | the *planned* end offsets for each micro-batch, written **before** processing (the write-ahead log) | Spark cannot know which input range to replay |
+| \`commits/\` | one marker per batch that has *finished* and been written to the sink | Spark cannot tell completed from in-flight batches |
+| \`state/<operator>/<partition>/\` | versioned state store files (RocksDB snapshots + changelogs) | aggregations, joins and dedup restart from empty |
+| \`metadata\` | the query id | the query is treated as new |
+
+Recovery logic is therefore simple: on restart Spark finds the latest batch N in \`offsets/\`; if \`commits/N\` exists it plans N+1, otherwise it **re-runs batch N with the same offsets**. Because the same input range is reprocessed and the sink commit is idempotent (keyed by batch id, e.g. Delta's transaction log), the output is not duplicated. That is the whole "exactly-once with replayable source + idempotent sink" contract.
+
+### What you may and may not change between restarts
+
+The official guide has a section on *Recovery Semantics after Changes in a Streaming Query*. In practice:
+
+- **Safe:** changing the trigger interval, adding/removing a \`filter\` or a \`select\` that does not change the stateful operators, changing \`maxOffsetsPerTrigger\`, upgrading Spark patch versions.
+- **Unsafe:** changing the **grouping keys or aggregation expressions** of a stateful query, changing the number of \`spark.sql.shuffle.partitions\` (state is partitioned by it and cannot be re-split), changing the output mode, changing the sink type, or changing the join type. Spark either fails at start with a state-schema mismatch or, worse, silently reads incompatible state.
+- **Two queries must never share one checkpoint directory.** Each writes its own \`offsets/\` entries; they corrupt each other within minutes.
+
+When you must make an unsafe change, the standard playbook is a **migration, not an edit**: start the new query with a **new checkpoint path** and a starting offset equal to the old query's last committed offsets (or a backfill from the lakehouse, since the sink holds the truth), run both until outputs agree, then retire the old one. Teams that skip this step end up deleting a checkpoint "to fix the error", which resets state *and* offsets and reprocesses from \`startingOffsets\` (often \`earliest\`, i.e. weeks of duplicate data).
+
+### Sizing and cleaning state
+
+State grows with \`distinct keys x retained time\`. Estimate before you ship: 20 million active sessions x 200 bytes per key = 4 GB, and RocksDB overhead typically doubles that on disk. Use \`withWatermark\` plus a bounded \`dropDuplicatesWithinWatermark\`/window so Spark can delete old keys, and watch \`numRowsTotal\` and \`stateOperators[].memoryUsedBytes\` in \`query.lastProgress\`. A steadily rising \`numRowsTotal\` is the signature of a missing watermark. With \`transformWithState\` you get per-key **TTL** for the same purpose.
+
+### Operational checklist
+
+1. Checkpoint on **durable object storage** (S3/GCS/ADLS), never local \`/tmp\` on an executor.
+2. Enable \`changelogCheckpointing\` for RocksDB so commits upload deltas, not full snapshots.
+3. Alert on *batch duration > trigger interval* (the query is falling behind) and on \`inputRowsPerSecond\` vs \`processedRowsPerSecond\`.
+4. Version your checkpoint paths (\`.../orders_v3/\`) so a deliberate state reset is an explicit decision in code review.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {"kind": "mcq", "id": "p5-ck-q-extra1", "prompt": "On restart, Spark finds batch 57 in `offsets/` but no `commits/57`. What does it do?", "options": ["Skips batch 57", "Re-runs batch 57 with the same planned offsets; the idempotent sink prevents duplicates", "Deletes the checkpoint", "Re-reads the topic from earliest"], "answer": 1, "explanation": "offsets/ is the write-ahead log: the range was planned but not confirmed complete, so it is replayed deterministically.", "tags": ["checkpointing", "exactly-once"]},
+            {"kind": "mcq", "id": "p5-ck-q-extra2", "prompt": "You must change the grouping key of a running stateful aggregation. What is the safest approach?", "options": ["Edit the code and restart on the same checkpoint", "Delete only the state/ folder", "Deploy the new query on a new checkpoint path, validate against the old output, then retire the old query", "Increase shuffle.partitions"], "answer": 2, "explanation": "State is keyed by the old grouping expressions; incompatible changes require a fresh checkpoint and a planned backfill/overlap.", "tags": ["checkpointing", "state-store"]}
+          ],
+        },
       ],
       commonMistakes: [
         'Storing Spark checkpoints in `/tmp` — local container restarts wipe `/tmp`, destroying offset history and state',
@@ -1182,6 +1226,38 @@ At Kestrel Goods, the data platform runs two flavors of Structured Streaming fro
 - A 24/7 \`processingTime="30 seconds"\` job in \`update\` mode feeding live operational dashboards via \`foreachBatch\` into PostgreSQL/ClickHouse.
 - A scheduled \`availableNow=True\` job in \`append\` mode landing raw & windowed Kafka topics into Apache Iceberg Parquet tables every 15 minutes at 15% of the compute cost.`,
         },
+        // p5-extra-marker-p5-spark-structured-streaming
+        {
+          type: 'text',
+          md: md`## What changed in Spark 4.x streaming (and what is still experimental)
+
+Older tutorials describe Structured Streaming as it was in Spark 2.x/3.x. Four things are worth knowing about the current line (the official docs at the time of writing track Spark 4.3):
+
+1. **\`transformWithState\` replaces \`flatMapGroupsWithState\`.** Since Spark 4.0 the docs recommend the new \`transformWithState\` operator for arbitrary stateful logic. You write a *stateful processor* with typed **state variables** (value, list and map state), per-key **timers** (processing-time or event-time) and per-variable **TTL**. That removes much of the hand-written "when do I evict this?" code that caused unbounded state in legacy jobs. It requires the RocksDB state store provider.
+2. **The State Data Source (experimental).** Spark 4.0 added a batch data source that reads the *state store files inside a checkpoint* as a DataFrame (\`spark.read.format("statestore").load(checkpoint_path)\`). In 4.0 it is read-only and still labelled experimental, so its options and output may change. It turns "why is my state 40 GB?" from guesswork into a \`GROUP BY\` query over the actual keys.
+3. **Real-time Mode (RTM) arrived in Spark 4.1.** Micro-batch execution plans and launches tasks for every batch, which sets a latency floor around 100 ms. RTM instead launches **long-running tasks, one per input partition**, and pushes records through the operator pipeline continuously, targeting millisecond-level latency for use cases such as fraud scoring and live personalisation. You enable it with a *real-time trigger* on the write; the query itself does not change. Crucially, the duration you pass to that trigger is a **checkpoint interval**, not a latency target. In 4.1 RTM supported stateless queries (projections, filters, unions, stream-static joins); the current docs list stateful \`dropDuplicates\`, streaming aggregations and the JVM \`transformWithState\` as available starting in **Spark 4.3**, while stream-stream joins and \`flatMapGroupsWithState\` are not yet supported. Always check the Supported Queries section of the docs for your exact version before promising a latency SLA.
+4. **\`availableNow\` is the batch-flavoured streaming trigger.** \`trigger(availableNow=True)\` processes everything currently available in one or more rate-limited micro-batches and then stops, with checkpoint-based exactly-once semantics. It is the right default for "run every hour from Airflow" pipelines: you keep the incremental-state guarantees of streaming without paying for an always-on cluster. The older \`trigger(once=True)\` is deprecated.
+
+### Choosing a trigger: a decision table
+
+| Requirement | Trigger | Why |
+|---|---|---|
+| Hourly/daily incremental load, cost matters | \`availableNow=True\` scheduled by Airflow | cluster exists only while work exists |
+| Dashboards fresh within ~1 minute | \`processingTime="30 seconds"\` micro-batch | amortises planning overhead |
+| End-to-end latency in the tens of milliseconds | Real-time Mode (Spark 4.1+, check supported operators) | no per-batch scheduling |
+| Sub-second event-at-a-time, complex event processing, very large state | consider Apache Flink | designed for it (see Phase 8) |
+
+### Industry practice
+
+Most data teams run **micro-batch with \`availableNow\`** for the lakehouse (bronze → silver) and keep a very small number of true low-latency jobs. The costly mistake is choosing the lowest latency "just in case": every halving of latency raises cost, operational surface and on-call load. Write the freshness requirement in the ticket (*"orders visible in the dashboard within 5 minutes, 99% of the time"*) and let that number pick the trigger.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {"kind": "mcq", "id": "p5-ss-q-extra1", "prompt": "Which Structured Streaming trigger is best for an hourly incremental load scheduled by Airflow that must stop when caught up?", "options": ["trigger(processingTime=\"1 second\")", "trigger(availableNow=True)", "Real-time Mode", "No trigger; call collect() in a loop"], "answer": 1, "explanation": "availableNow processes all currently available data (in rate-limited batches), commits to the checkpoint and stops, so compute is only paid for while there is work.", "tags": ["structured-streaming", "triggers"]},
+            {"kind": "mcq", "id": "p5-ss-q-extra2", "prompt": "In Spark Real-time Mode, what does the duration passed to the trigger represent?", "options": ["The maximum end-to-end latency per record", "Primarily a checkpoint interval; records are processed continuously without waiting for it", "The watermark delay", "The Kafka poll timeout"], "answer": 1, "explanation": "RTM uses long-running tasks so records flow through without batch boundaries; the trigger duration controls how often progress is checkpointed (and when batch-scoped effects such as watermark advancement happen).", "tags": ["structured-streaming", "real-time-mode"]}
+          ],
+        },
       ],
       commonMistakes: [
         'Trying to write a Parquet file sink in `update` or `complete` mode — file sinks require `append` mode (use Iceberg/Delta `MERGE` inside `foreachBatch` for upserts)',
@@ -1466,6 +1542,47 @@ ORDER BY avg_lag_hours DESC, method ASC;`,
           md: md`## How data teams use this at work
 
 Putting all four modules of Phase 5 together gives you the complete mental model of a senior big-data engineer: start with capacity math before provisioning a cluster, write clean Catalyst/AQE-friendly Spark SQL and PySpark, stream reliably through KRaft Kafka with Schema Registry and idempotent sinks, and design event-time watermarks, checkpoints, and lakehouse backfills backed by measured latency distributions.`,
+        },
+        // p5-extra-marker-p5-large-scale-architectures-optimization
+        {
+          type: 'text',
+          md: md`## Decision walkthrough: picking an architecture for Kestrel Goods
+
+Patterns only become useful when you can apply them to numbers. Kestrel's product team asks for three things; we choose an architecture for each rather than one for everything.
+
+**Requirement A: finance needs yesterday's revenue, correct to the cent, by 07:00.** Volume is 12 million order-line events/day (about 2 GB compressed). This is a *batch* problem. A nightly Spark or dbt job over the lakehouse is simplest, cheapest and easiest to backfill. Using streaming here would add state, checkpoints and an on-call burden for no business gain.
+
+**Requirement B: the fraud team needs a risk flag within 2 seconds of checkout.** Peak 4,000 orders/s. Here latency dominates: events go to Kafka, a stateful consumer (Flink, Kafka Streams or Spark Real-time Mode with a stateless/aggregation query) scores them, and results land in a low-latency store. Correctness is secondary to speed, so late corrections are acceptable; the lakehouse recomputes the authoritative numbers later.
+
+**Requirement C: the operations dashboard should be fresh within 5 minutes.** 5-minute freshness sits comfortably in micro-batch territory. A single Structured Streaming job on \`processingTime="1 minute"\` writing to Delta/Iceberg gives both the dashboard and the historical table with *one code path*.
+
+### Lambda vs Kappa in one table
+
+| | Lambda | Kappa |
+|---|---|---|
+| Paths | separate batch + speed layers, merged at query time | one streaming path, reprocess by replaying the log |
+| Strength | batch layer is simple and authoritative | one codebase, one set of semantics |
+| Weakness | two implementations that drift apart (the number differs between dashboard and finance report) | replay of months of data is slow and needs long retention or tiered storage |
+| Today | mostly replaced by **lakehouse streaming**: one engine, one table, \`availableNow\` for backfills | works when the log (Kafka tiered storage) or table history is the source of truth |
+
+The modern default is **"Kappa on a lakehouse"**: stream into Iceberg/Delta, and let the same job process history with \`availableNow\` or a batch run of the same SQL. You keep one transformation codebase and still get cheap, authoritative reprocessing.
+
+### Sizing the Kafka and Spark layers (worked numbers)
+
+- Events: 4,000/s peak x 1.5 KB = 6 MB/s ingest; with replication factor 3, the cluster writes 18 MB/s, trivial for one broker's disk but you still want **at least 6 partitions** so a 6-task consumer group can keep up with a 2x burst.
+- Consumer capacity: one Spark task processes about 5,000 simple events/s/core, so 4 cores cover peak with headroom; scoring with an ML model at 500 events/s/core needs 8+ cores.
+- Backlog drain: after a 30-minute outage the backlog is 4,000 x 1,800 = 7.2 M events. With 2x headroom (an extra 4,000/s of drain capacity) it clears in 7.2M / 4,000 = 30 minutes. If you provisioned *no* headroom, the backlog never drains: this is why lag alerts and autoscaling rules matter.
+
+### File sizing for the sink
+
+Streaming into object storage creates one file per partition per micro-batch. A 1-minute trigger with 200 output partitions makes 288,000 files per day, most of them under 1 MB, which wrecks query planning. Fixes: fewer output partitions (\`coalesce\` before the write or \`repartition\` by the table partition), a longer trigger for the lakehouse path, and **scheduled compaction** (Iceberg \`rewrite_data_files\`, Delta \`OPTIMIZE\`) targeting 128-512 MB files.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {"kind": "mcq", "id": "p5-arch-q-extra1", "prompt": "Finance needs yesterday revenue exact to the cent by 07:00 from 2 GB/day of events. Which design is most appropriate?", "options": ["A Flink job with exactly-once state and sub-second latency", "A scheduled nightly batch job over the lakehouse", "A Kafka Streams topology", "Real-time Mode"], "answer": 1, "explanation": "There is no latency requirement; batch is simpler, cheaper and easily backfilled. Choose the least complex architecture that meets the freshness number.", "tags": ["architecture", "batch-vs-streaming"]},
+            {"kind": "mcq", "id": "p5-arch-q-extra2", "prompt": "A streaming job uses a 1-minute trigger and 200 output partitions. What problem will appear in the lakehouse table within days?", "options": ["Too few files", "Hundreds of thousands of tiny files that slow planning and queries", "Duplicate rows", "Watermark drift"], "answer": 1, "explanation": "Every micro-batch writes at least one file per output partition; without compaction and fewer partitions the table fragments.", "tags": ["small-files", "compaction"]}
+          ],
         },
       ],
       commonMistakes: [

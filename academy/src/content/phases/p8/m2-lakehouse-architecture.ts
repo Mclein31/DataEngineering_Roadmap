@@ -1212,7 +1212,7 @@ cat audit/metadata_summary.txt`,
         },
         {
           title: 'Apache Iceberg REST Catalog Concepts',
-          url: 'https://iceberg.apache.org/concepts/catalog/',
+          url: 'https://iceberg.apache.org/rest-catalog-spec/',
           publisher: 'Apache Software Foundation',
         },
         {

@@ -1150,6 +1150,45 @@ When a Spark job is slow, engineers open the Spark UI and look at stage boundari
           title: 'Interview angle',
           md: md`"Explain MapReduce" is still a common interview question. A strong answer covers the three phases, *why* the shuffle is expensive (serialization, disk, network, all-to-all), what a combiner does, and why Spark replaced Hadoop MapReduce (in-memory DAG execution, lineage-based recovery, higher-level APIs).`,
         },
+        // p5-extra-marker-p5-parallel-processing-mapreduce
+        {
+          type: 'text',
+          md: md`## Worked example: from MapReduce to Spark, and where each still earns its keep
+
+The word-count exercise above is deliberately tiny, so let's trace a realistic job at Kestrel Goods: *"for every product category, count how many distinct customers viewed it yesterday"* over 400 GB of clickstream logs. In MapReduce terms:
+
+1. **Map** each log line to \`(category, customer_id)\`. This is embarrassingly parallel: 3,200 input splits of 128 MB each become 3,200 map tasks, scheduled where the block lives (**data locality**, so bytes are read from the local disk instead of the network).
+2. **Shuffle** groups every pair with the same \`category\` onto one reducer. With 40 categories you could only ever use 40 reducers, and if "Electronics" holds 35% of the traffic, one reducer does 35% of the work. This is the **skew** problem you will meet again in Spark, and it comes from the *model*, not the engine.
+3. **Reduce** de-duplicates customers inside each category and emits \`(category, distinct_count)\`.
+
+Original Hadoop MapReduce wrote the output of the map phase to local disk and the output of every *job* to HDFS. A pipeline of five chained jobs therefore read and wrote the cluster's disks ten times. Spark's central improvement was not a new idea about parallelism, it was a different answer to *"where do intermediate results live?"*: in memory when they fit, spilled to disk when they don't, and recomputed from **lineage** if an executor dies. The same job in PySpark reads like the logic above, but the engine can pipeline map-side work with the next stage without touching HDFS:
+
+\`\`\`python
+daily = (spark.read.parquet("s3a://kestrel/clicks/dt=2026-12-02/")
+         .select("category", "customer_id")
+         .groupBy("category")
+         .agg(F.countDistinct("customer_id").alias("viewers")))
+\`\`\`
+
+Notice what you did **not** write: no mapper class, no partitioner, no combiner. Catalyst inserts a partial aggregation before the shuffle (the combiner idea from this lesson) automatically. Knowing the model lets you read \`explain()\` output and recognise \`HashAggregate (partial)\` → \`Exchange\` → \`HashAggregate (final)\` as exactly map → shuffle → reduce.
+
+### Why the model still matters in 2026
+
+- **Every distributed SQL engine is MapReduce with better ergonomics.** BigQuery, Snowflake, Trino, Flink batch and Spark all repartition by key, aggregate partially, and merge. If you understand why a combiner shrinks shuffle bytes, you understand why \`GROUP BY\` on a high-cardinality key is expensive and why \`COUNT(DISTINCT ...)\` is costlier than \`SUM(...)\`.
+- **Classic MapReduce survives mostly as legacy.** Large Hadoop estates still run Hive-on-MapReduce or Sqoop jobs, but new work is almost always Spark, Trino or a warehouse. When a team says "we are migrating off Hadoop", the migration is typically *Hive SQL → Spark SQL / Iceberg*, and the work is dominated by file-layout and partitioning differences, not by rewriting mappers.
+- **It teaches you to ask the right question.** Before writing any distributed job ask: *what is my key, how evenly is it distributed, and what can I aggregate before the shuffle?* Those three questions explain most Spark performance incidents.
+
+### Amdahl's law in practice
+
+Suppose 8% of that 400 GB job is serial (job planning, committing output, a single reducer for a global sort). Amdahl's law says the best possible speed-up is \`1 / (0.08 + 0.92/N)\`; with 100 cores that is about **11.6x**, not 100x, and no amount of hardware changes the 12.5x ceiling. The practical lesson is that adding executors has diminishing returns, while removing the serial fraction (for example replacing a global \`ORDER BY\` with a partitioned write) keeps paying off. This is also why a laptop with 8 cores running DuckDB often beats a badly shaped 50-node cluster.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {"kind": "mcq", "id": "p5-mr-q-extra1", "prompt": "A MapReduce job counts distinct customers per category. 35% of all rows have category \"Electronics\". What is the most likely symptom?", "options": ["All reducers finish at the same time", "One reducer runs far longer than the rest and sets the job duration (data skew)", "The map phase becomes sequential", "The combiner cannot be used"], "answer": 1, "explanation": "The shuffle sends every row with the same key to the same reducer, so one hot key means one overloaded reducer. The job finishes only when the slowest reducer does. Fixes include pre-aggregation (combiner/partial aggregation), salting the key, or splitting the hot key.", "tags": ["mapreduce", "data-skew"]},
+            {"kind": "mcq", "id": "p5-mr-q-extra2", "prompt": "Why was Spark able to run multi-step pipelines much faster than chained Hadoop MapReduce jobs?", "options": ["Spark uses a different programming language", "Spark keeps intermediate results in memory/pipelined stages and recovers lost partitions from lineage, instead of writing every step to HDFS", "Spark does not shuffle data", "Spark requires fewer machines because it compresses nothing"], "answer": 1, "explanation": "Both models shuffle data. Spark avoids materialising every intermediate result on replicated disk and uses lineage to recompute lost partitions, which removes a large fraction of I/O in multi-stage jobs.", "tags": ["mapreduce", "spark-vs-mapreduce"]}
+          ],
+        },
       ],
       commonMistakes: [
         'Believing more workers always means proportionally faster jobs — the serial fraction caps speedup',

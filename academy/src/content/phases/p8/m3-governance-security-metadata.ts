@@ -1,4 +1,5 @@
 import type { Module } from '../../types';
+import { m3L4CatalogSharing } from './m3-l4-catalog-sharing';
 
 export const m3GovernanceSecurityMetadata: Module = {
   id: 'p8-m3-governance-security-metadata',
@@ -1340,6 +1341,7 @@ assert res["exposed_file_count"] == 5, f"Expected 5 exposed files, got {res['exp
         },
       ],
     },
+    m3L4CatalogSharing,
   ],
   quiz: [
     {

@@ -822,7 +822,7 @@ Production data platforms standardize on **Spark SQL or DataFrame transformation
       references: [
         { title: 'Apache Spark — SQL, DataFrames and Datasets Guide', url: 'https://spark.apache.org/docs/latest/sql-programming-guide.html', publisher: APACHE },
         { title: 'Apache Spark — Parquet Files Data Source', url: 'https://spark.apache.org/docs/latest/sql-data-sources-parquet.html', publisher: APACHE },
-        { title: 'PySpark — Apache Arrow & Pandas UDFs', url: 'https://spark.apache.org/docs/latest/api/python/user_guide/sql/arrow_pandas.html', publisher: APACHE },
+        { title: 'PySpark — Apache Arrow & Pandas UDFs', url: 'https://spark.apache.org/docs/latest/api/python/tutorial/sql/arrow_pandas.html', publisher: APACHE },
         { title: 'PostgreSQL — Window Functions', url: 'https://www.postgresql.org/docs/current/tutorial-window.html', publisher: PG },
       ],
     },

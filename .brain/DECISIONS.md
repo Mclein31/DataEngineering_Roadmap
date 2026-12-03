@@ -118,7 +118,7 @@ Write the curriculum as TypeScript objects typed by `src/content/types.ts` (the 
 The compiler catches missing fields; ids, dataset keys and cross-references can be tested; teaching, quizzes and graded exercises interleave as ordered blocks; and many authors could work in parallel against one fixed contract.
 
 ### Consequences
-All content ships in one lazy `content` chunk of about 1.45 MB gzip (4.5 MB raw). The contract is fixed; changing it needs a coordinated edit of the content, the renderers and the validators.
+All content ships in one lazy `content` chunk of about 1.49 MB gzip (4.6 MB raw). The contract is fixed; changing it needs a coordinated edit of the content, the renderers and the validators.
 
 ## 2026-12-02 — Credentials are verified, dated and re-verified every six months
 
@@ -140,4 +140,4 @@ No exercise or project autograde ships unless `scripts/validate-content.ts` show
 Structural checks cannot tell whether a hidden test is wrong, too weak (starter already passes) or too strict (the reference solution fails). A learner who gets a correct answer marked wrong loses trust in the whole app.
 
 ### Consequences
-Result on 2026-12-03: 329 of 329 pass (162 SQL, 140 Python, 27 CLI; 311 curriculum exercises plus 18 project autogrades). Python is run on the host `python3`, not Pyodide, so pandas 2.2 behaviour is not proven (see [[TODO]]). A validation run takes about 2 minutes, so it is a pre-release check, not part of `npm test`.
+Result on 2026-12-03: 333 of 333 pass (162 SQL, 144 Python, 27 CLI; 315 curriculum exercises plus 18 project autogrades). Python is run on the host `python3`, not Pyodide, so pandas 2.2 behaviour is not proven (see [[TODO]]). A validation run takes about 2 minutes, so it is a pre-release check, not part of `npm test`.

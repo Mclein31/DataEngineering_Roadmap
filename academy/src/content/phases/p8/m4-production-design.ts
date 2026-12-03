@@ -1,4 +1,6 @@
 import type { Module } from '../../types';
+import { m4L4MlGenaiData } from './m4-l4-ml-genai-data';
+import { m4L5CaseStudiesAdrs } from './m4-l5-case-studies-adrs';
 
 export const m4ProductionDesign: Module = {
   id: 'p8-m4-production-design',
@@ -1101,6 +1103,8 @@ assert res["small_files_warnings"] == ["bronze.clickstream_raw"]`,
         },
       ],
     },
+    m4L4MlGenaiData,
+    m4L5CaseStudiesAdrs,
   ],
   quiz: [
     {

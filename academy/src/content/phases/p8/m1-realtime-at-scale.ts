@@ -1057,7 +1057,7 @@ Stateful streaming operations — windowed aggregations, stream-stream joins, de
 | **Where state lives** | Inside JVM Heap (\`ConcurrentHashMap\`) | Native off-heap C++ **RocksDB** (backed by local SSD + checkpoint object storage) |
 | **Scale ceiling** | Breaks down around millions of keys (massive JVM GC pauses & OOMs) | Handles **100M+ state keys** per executor smoothly |
 | **Configuration** | Default | \`spark.sql.streaming.stateStore.providerClass = org.apache.spark.sql.execution.streaming.state.RocksDBStateStoreProvider\` |
-| **Spark 4.x upgrades** | Legacy | Required for \`transformWithState\`; Spark 4.1 integrates RocksDB memory with Unified Memory Manager + **State Data Source Reader** to query checkpoints as DataFrames! |
+| **Spark 4.x upgrades** | Legacy | Required for \`transformWithState\`; Spark 4.1 integrates RocksDB memory with the Unified Memory Manager; the **State Data Source** (experimental, read-only since Spark 4.0) queries checkpoint state as DataFrames. **Real-time Mode** arrived in 4.1 (stateless queries) and gains stateful dropDuplicates, aggregations and JVM transformWithState in 4.3 per the official docs. |
 
 ### Spark 4 \`transformWithState\` (Arbitrary State API v2)
 

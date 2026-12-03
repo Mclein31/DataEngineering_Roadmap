@@ -53,3 +53,5 @@ Appended by Jarviee when a launched agent finishes. One line per run.
 - ✅ 2026-12-03 08:53 · claude / sonnet (complex) · done · JOB: Final QA + design polish for the LEARNING flow: app shell (sidebar, top bar, breadcrumbs, search, mobile nav, theme), Dashboard, Roadmap, Phase, Module, Le
 - ✅ 2026-12-03 09:07 · claude / sonnet (complex) · done · JOB: Fix the issues the two final QA passes found outside their own files. Each fix must be real and tested. YOUR FILES: academy/src/components/workbench/**, ac
 - ✅ 2026-12-03 10:05 · claude / sonnet (complex) · done · JOB: Project Brain Keeper — record the Data Engineering Academy build in the project brain (and, only where it is ecosystem-level, the global brain). CONTEXT: /
+- ✅ 2026-12-03 10:29 · agy / gemini-4-neon-xhigh (heavy) · done · JOB: Audit and improve the FINISHED phases 5 and 8 against the research blueprint, and verify every external link. YOUR FILES: academy/src/content/phases/p5-big
+- ✅ 2026-12-03 10:38 · claude / sonnet (complex) · done · JOB: Audit and improve the FINISHED phases 5 and 8 against the research blueprint, and verify every external link. YOUR FILES: academy/src/content/phases/p5-big

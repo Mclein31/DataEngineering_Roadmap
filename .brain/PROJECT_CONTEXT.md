@@ -29,13 +29,13 @@ This project has two parts that share one repository:
 ## 🎯 Current Status
 - **Vault**: `100% Production Ready` (built 2026-09-23; study resources linked from the weekly plan and project READMEs on 2026-11-09). 186 Markdown files (excluding `.brain/` and `academy/`), 137 lessons with the 9 required sections (verified 2026-11-15), 5 capstone project specs, 14 Mermaid diagrams, 903 wikilinks (12 intentional example links do not resolve, see [[NOTES]]).
 - **Academy**: first build complete and committed on 2026-12-03 (all under `academy/`). Counts below were taken from `src/content` and from `npx vite-node scripts/validate-content.ts` on 2026-12-03:
-  - **9 phases, 40 modules, 146 lessons** (about 193,000 words of lesson text). Lesson tiers: 109 `browser`, 16 `local`, 14 `container`, 7 `cloud`.
+  - **9 phases, 40 modules, 149 lessons** (about 201,000 words of lesson text). Lesson tiers: 112 `browser`, 16 `local`, 14 `container`, 7 `cloud`.
   - **1,217 questions**: 568 inline, 467 end-of-module, 182 phase-exam.
-  - **311 curriculum exercises** (154 SQL, 130 Python, 27 CLI): 250 inside lessons, 35 module assignments, 26 phase-exam exercises. Plus **18 project autogrades**, one per project.
+  - **315 curriculum exercises** (154 SQL, 134 Python, 27 CLI): 254 inside lessons, 35 module assignments, 26 phase-exam exercises. Plus **18 project autogrades**, one per project.
   - **18 projects** (5 beginner, 6 intermediate, 7 advanced; tiers: 7 `local`, 6 `container`, 3 `cloud`, 2 `browser`), each with starter files, tasks, rubric and an autograde.
   - **50 verified credentials** (25 free, 7 affordable, 18 paid), all with `costVerifiedOn` 2026-12-02.
-  - **Behavioural validation: 329 / 329 exercises and autogrades OK** (starter fails, solution scores 1; 134 s). 17 Vitest test files cover engines, state/sync, content structure, PWA registration and UI models.
-  - **Bundle** (last `dist/` build, 2026-12-03): initial JS `index` chunk about 103 KB gzip (budget 250 KB); lazy `content` chunk about 1.45 MB gzip (4.5 MB raw); PGlite `pglite.wasm` 9.5 MB + `pglite.data` 6.3 MB fetched once on first SQL use.
+  - **Behavioural validation: 333 / 333 exercises and autogrades OK** (starter fails, solution scores 1; 129 s). 17 Vitest test files cover engines, state/sync, content structure, PWA registration and UI models.
+  - **Bundle** (last `dist/` build, 2026-12-03): initial JS `index` chunk about 103 KB gzip (budget 250 KB); lazy `content` chunk about 1.49 MB gzip (4.6 MB raw); PGlite `pglite.wasm` 9.5 MB + `pglite.data` 6.3 MB fetched once on first SQL use.
 - **Study Progress**: Not started in the vault: no lesson `## Status` box is ticked and the Home dashboard sprint is Phase 1, Month 1, Week 1. Academy progress lives in the browser's IndexedDB (per browser profile), not in the repo, so this brain cannot see it.
 - **Repository**: Local git repo (no remote recorded in the brain). The `.gitignore` excludes `academy/node_modules/` and `academy/dist/`.
 

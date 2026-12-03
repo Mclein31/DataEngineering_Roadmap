@@ -802,6 +802,50 @@ assert compute_lag({}, {}) == {"per_partition": {}, "total_lag": 0, "max_lag_par
 
 Every production Kafka team alerts on **consumer lag** (via Prometheus/Grafana exporters or \`kafka-consumer-groups.sh --describe\`), not just CPU usage. When Kestrel Goods runs a flash sale, checking \`max_lag_partition\` reveals immediately whether lag is uniform across all partitions (need more consumer pods up to \`P\`) or concentrated on one single partition (hot partition key skew!).`,
         },
+        // p5-extra-marker-p5-kafka-producers-consumers-lag
+        {
+          type: 'text',
+          md: md`## Kafka 4.0 and the new consumer rebalance protocol (KIP-848)
+
+Everything above describes the **classic** group protocol, where one consumer in the group (the *group leader*) computes the partition assignment on the client side. Every membership change (a pod restarts, a deploy rolls) triggers a rebalance in which, under the default *eager* strategy, **all consumers revoke all partitions, stop processing, rejoin and wait** for a new assignment. This is the "stop-the-world" pause behind many lag spikes during deployments.
+
+Apache Kafka 4.0 made the redesigned protocol from **KIP-848** generally available. Differences that matter to you:
+
+| | Classic protocol | KIP-848 (\`group.protocol=consumer\`) |
+|---|---|---|
+| Who computes assignment | a client (group leader) | the **broker-side group coordinator** |
+| Synchronisation | global barrier: everyone waits for everyone | none; members move independently via heartbeats |
+| On a membership change | stop-the-world (eager) or two-phase (cooperative) | only the affected partitions move; others keep processing |
+| Assignor | \`partition.assignment.strategy\` on each client | \`group.remote.assignor\` (server-side \`uniform\` or \`range\`) |
+| Session liveness | \`session.timeout.ms\`, \`heartbeat.interval.ms\` on the client | configured on the broker/group (\`group.consumer.session.timeout.ms\` etc.) |
+
+Enabling it for a Python (\`confluent-kafka\`) consumer is a configuration change, not a code change:
+
+\`\`\`python
+consumer = Consumer({
+    "bootstrap.servers": "localhost:9092",
+    "group.id": "orders-enricher",
+    "group.protocol": "consumer",      # opt in to KIP-848 (requires a 4.0+ broker and a supporting client)
+    "auto.offset.reset": "earliest",
+    "enable.auto.commit": False,
+})
+\`\`\`
+
+Two practical caveats. First, *client support lags the broker*: check that your client library version implements the new protocol before assuming the setting does anything. Second, the new protocol removes client-side assignors, so a custom \`partition.assignment.strategy\` stops applying. Teams with exotic assignment logic (rack-aware or sticky-by-tenant) must re-evaluate their needs or stay on the classic protocol, which Kafka 4.x still supports.
+
+### What to do on your team
+
+For a new service on a 4.x cluster, use the new protocol and **static membership** (\`group.instance.id\`) so a quick pod restart does not even trigger reassignment. For an older fleet, the sensible upgrade path is: upgrade brokers (KRaft-only, ZooKeeper is gone in 4.0), upgrade client libraries, flip \`group.protocol\` consumer group by consumer group, and compare rebalance duration and lag during the next deployment. The metric to watch is time spent with *no partitions assigned*: under KIP-848 it should approach zero.
+
+> **Remember what rebalancing does not fix.** If processing one batch takes longer than \`max.poll.interval.ms\`, the consumer is still evicted from the group under any protocol. The new protocol shortens pauses; it does not make slow handlers fast.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {"kind": "mcq", "id": "p5-cons-q-extra1", "prompt": "With Kafka 4.0 and `group.protocol=consumer` (KIP-848), who computes partition assignments?", "options": ["The group leader client", "The broker-side group coordinator", "ZooKeeper", "The producer"], "answer": 1, "explanation": "KIP-848 moves assignment to the broker coordinator and removes the global synchronisation barrier, so only affected partitions are reassigned.", "tags": ["kafka-rebalancing", "kip-848"]},
+            {"kind": "mcq", "id": "p5-cons-q-extra2", "prompt": "Why is static membership (`group.instance.id`) still useful?", "options": ["It disables offset commits", "A restarted pod with the same id can rejoin without triggering a rebalance", "It removes the need for partitions", "It raises producer throughput"], "answer": 1, "explanation": "A known instance id lets the coordinator hold its partitions through a brief restart instead of reassigning them.", "tags": ["kafka-rebalancing"]}
+          ],
+        },
       ],
       commonMistakes: [
         'Increasing a keyed topic’s partition count in production without planning for temporary out-of-order delivery per key',
@@ -1234,6 +1278,50 @@ ORDER BY order_id;`,
 
 Notice what just happened: you turned an ordinary at-least-once consumer into an **end-to-end idempotent pipeline** that survives crashes, duplicate deliveries, and out-of-order network replays without corrupting a single order status. In production interviews, walking through both the **duplicate batch error** and the **timestamp guard** signals immediately that you have built real streaming sinks.`,
         },
+        // p5-extra-marker-p5-kafka-delivery-semantics-idempotence
+        {
+          type: 'text',
+          md: md`## Kafka transactions: atomic multi-partition writes and what "exactly-once" really covers
+
+The idempotent producer fixes duplicates caused by *retries to a single partition*. It does not help when one logical step must write to **several partitions or topics atomically**, or when you must tie "I consumed offset 500" to "I produced results" so a crash cannot do one without the other. Kafka's answer is **transactions**.
+
+### The consume-transform-produce loop
+
+At Kestrel Goods a stream job reads \`orders.raw\`, enriches each order and writes \`orders.enriched\`. Without a transaction, a crash between *produce* and *commit offset* replays the input and duplicates the output (at-least-once). With a transaction, the producer sends the output records **and** the consumer's offsets to the broker in one atomic unit:
+
+\`\`\`python
+producer.init_transactions()                  # registers transactional.id, fences zombies
+while True:
+    batch = consumer.poll(1.0)
+    producer.begin_transaction()
+    for rec in batch:
+        producer.produce("orders.enriched", key=rec.key(), value=enrich(rec.value()))
+    producer.send_offsets_to_transaction(consumer.position(consumer.assignment()),
+                                         consumer.consumer_group_metadata())
+    producer.commit_transaction()             # outputs + input offsets become visible together
+\`\`\`
+
+Three mechanisms make this safe:
+
+1. **\`transactional.id\`** is a stable name for a logical producer. If a crashed instance restarts (or a "zombie" that was only paused wakes up later) the broker bumps an **epoch** for that id and **fences** the old instance, so only one live writer exists per id.
+2. **The transaction coordinator** records the transaction state in the internal \`__transaction_state\` topic and writes **commit/abort markers** into every partition the transaction touched.
+3. **\`isolation.level=read_committed\`** on downstream consumers hides records from open or aborted transactions. The default is \`read_uncommitted\`, which *shows aborted records*: a classic reason "exactly-once" pipelines still produce duplicates for a consumer that was never configured.
+
+### Where the guarantee stops
+
+Kafka's exactly-once covers **Kafka → Kafka** processing. The moment your job writes to PostgreSQL, S3 or an HTTP API, the transaction boundary ends. For those sinks you need either an **idempotent write** (upsert keyed by a stable event id, as in the PostgreSQL exercise in this lesson) or a **transactional sink** that commits the offset in the same transaction as the data. In practice, data teams standardise on *at-least-once delivery + idempotent consumers* because it is simple, debuggable and works for every sink; they reserve Kafka transactions for stream-to-stream topologies (Kafka Streams and Flink use them under the hood) where the extra latency (commit interval, markers, \`read_committed\` waiting for the last stable offset) is acceptable.
+
+### Cost of transactions
+
+Transactions add roughly one extra round-trip per commit and delay visibility to \`read_committed\` readers until the commit marker is written. Committing every record is slow; production jobs commit every 100 ms to a few seconds, trading latency for throughput. A hung transaction (producer died, \`transaction.timeout.ms\` not yet reached) blocks the **last stable offset (LSO)** for that partition and makes consumer lag grow although the broker is healthy. If lag is rising only for \`read_committed\` consumers, look for a stuck transaction before you scale anything.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {"kind": "mcq", "id": "p5-ds-q-extra1", "prompt": "A consumer of `orders.enriched` still sees duplicate records after the upstream job was switched to Kafka transactions. What is the most likely cause?", "options": ["The topic has too few partitions", "The consumer uses the default isolation.level=read_uncommitted, so it reads records from aborted transactions", "Transactions only work with Avro", "acks=1 is set on the broker"], "answer": 1, "explanation": "Aborted transactional records stay in the log; only consumers with isolation.level=read_committed filter them out. Default is read_uncommitted.", "tags": ["kafka-transactions", "delivery-semantics"]},
+            {"kind": "mcq", "id": "p5-ds-q-extra2", "prompt": "A streaming job consumes from Kafka and upserts into PostgreSQL. Which statement is correct?", "options": ["Kafka transactions make the PostgreSQL write exactly-once automatically", "Kafka transactions only cover Kafka-to-Kafka; for PostgreSQL you need an idempotent upsert (or offsets stored in the same DB transaction)", "Idempotent producers guarantee the sink never sees duplicates", "Exactly-once is impossible in any distributed system"], "answer": 1, "explanation": "The transaction boundary is the Kafka cluster. External sinks need idempotence keyed on a stable event id, or an atomic commit of data and offset in the sink system.", "tags": ["kafka-transactions", "idempotent-sink"]}
+          ],
+        },
       ],
       commonMistakes: [
         'Setting `acks=all` while leaving `min.insync.replicas=1` — gives a false sense of durability',
@@ -1605,6 +1693,52 @@ assert raised, "Unsupported mode must raise ValueError"`,
           md: md`## How data teams use this at work
 
 Mature data engineering teams put Schema Registry checks directly into **CI/CD**: before a backend PR can merge a change to \`OrderPlaced.avsc\`, GitHub Actions tests the new schema against the production Schema Registry's \`BACKWARD\` (or \`FULL\`) compatibility endpoint. Breaking changes fail in PR review in 5 seconds instead of paging the data team at 3 AM.`,
+        },
+        // p5-extra-marker-p5-kafka-schema-registry-cdc
+        {
+          type: 'text',
+          md: md`## CDC in production: the parts tutorials skip
+
+The previous sections showed the shape of a change event (\`before\`, \`after\`, \`op\`, \`source\`). Real pipelines succeed or fail on five operational details.
+
+### 1. Snapshot first, then stream
+
+A new Debezium connector cannot just start reading the write-ahead log: the table already contains millions of rows that never appeared in the log. So the connector runs an **initial snapshot** (events with \`op = "r"\`, *read*) and then switches to streaming (\`c\` create, \`u\` update, \`d\` delete) from the exact log position (LSN in PostgreSQL) where the snapshot began. Consumers must treat \`r\` and \`c\` the same way: both mean "upsert this row". A consumer that ignores \`r\` silently misses the entire historical table.
+
+### 2. Deletes and tombstones
+
+A delete produces an event with \`op = "d"\` and a populated \`before\`, followed (by default) by a **tombstone**: the same key with a \`null\` value. The tombstone exists so Kafka **log compaction** can eventually drop all earlier records for that key. A sink must therefore handle \`value == None\` gracefully rather than crash on JSON parsing. For the warehouse you usually do *not* hard-delete: write a \`deleted_at\` soft-delete flag so history stays queryable, unless a GDPR erasure request says otherwise.
+
+### 3. Ordering is per key, not global
+
+Debezium uses the table's primary key as the Kafka message key, so all changes to one row land in one partition **in commit order**. Across rows there is no ordering guarantee. This is exactly what an upsert sink needs, and exactly what breaks a "join two CDC topics by timestamp" design. Never assume an order/payment pair arrives in business order; carry a version (\`source.lsn\`, \`ts_ms\`) and let the sink keep the highest one:
+
+\`\`\`sql
+INSERT INTO silver.orders AS t (order_id, status, amount, src_lsn)
+VALUES (%s, %s, %s, %s)
+ON CONFLICT (order_id) DO UPDATE
+   SET status = EXCLUDED.status, amount = EXCLUDED.amount, src_lsn = EXCLUDED.src_lsn
+ WHERE t.src_lsn < EXCLUDED.src_lsn;      -- ignore stale replays
+\`\`\`
+
+### 4. The replication slot is a liability
+
+PostgreSQL retains WAL files until the connector's **replication slot** confirms them. If the connector is stopped for a weekend, WAL accumulates on the source database's disk and can fill it, taking the *production OLTP database* down. Monitor \`pg_replication_slots\` (\`confirmed_flush_lsn\` vs current LSN, \`pg_wal_lsn_diff\`), set alerts on retained WAL size, and drop slots belonging to connectors you decommission.
+
+### 5. Schema changes arrive mid-stream
+
+When someone runs \`ALTER TABLE orders ADD COLUMN coupon_code text\`, Debezium registers a new schema version in the Schema Registry. With \`BACKWARD\` compatibility (the default), consumers on the new schema can still read old data, so adding a column **with a default / nullable** is safe, while renaming or dropping a required column is rejected with HTTP 409 at registration time. The organisational fix is a contract: platform engineers publish \`orders-value\` schemas, application engineers must open a PR when changing the OLTP table, and the registry is the gate in CI.
+
+### Alternatives and when not to use CDC
+
+CDC is overkill for a 10,000-row reference table that changes monthly: a nightly full reload is simpler and cheaper. It is also the wrong tool when the source application can publish *business events* itself. The **outbox pattern** writes an \`outbox\` row in the same transaction as the business change and lets Debezium publish only those intentional events, decoupling downstream consumers from your internal table design.`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {"kind": "mcq", "id": "p5-cdc-q-extra1", "prompt": "A Debezium PostgreSQL connector has been stopped for a week. What is the most serious risk on the source database?", "options": ["Kafka topics are deleted", "The replication slot retains WAL files, which can fill the disk of the production database", "Primary keys are rewritten", "Schema Registry loses its schemas"], "answer": 1, "explanation": "A logical replication slot prevents WAL recycling until the consumer confirms its position. An abandoned slot can exhaust disk space and crash the OLTP database.", "tags": ["cdc", "debezium", "postgres"]},
+            {"kind": "mcq", "id": "p5-cdc-q-extra2", "prompt": "Your sink ignores CDC events with op = \"r\". What is the consequence?", "options": ["Nothing, r means read-only audit events", "Rows that existed before the connector started (initial snapshot) never reach the sink", "Deletes are lost", "Duplicate rows appear"], "answer": 1, "explanation": "op=r marks snapshot reads of pre-existing rows. They must be upserted just like creates.", "tags": ["cdc", "debezium"]}
+          ],
         },
       ],
       commonMistakes: [
