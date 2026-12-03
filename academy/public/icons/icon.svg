@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Data Engineering Academy">
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#F7F9F5" stroke="#D3DFD7" stroke-width="8" />
+  <!-- Vertical pipeline connectors -->
+  <rect x="240" y="136" width="32" height="240" rx="16" fill="#CBE49C" />
+  <!-- Top lakehouse / ingestion layer -->
+  <rect x="112" y="112" width="288" height="72" rx="36" fill="#086B5B" />
+  <rect x="148" y="138" width="128" height="20" rx="10" fill="#E3F0E8" />
+  <circle cx="352" cy="148" r="12" fill="#CBE49C" />
+  <!-- Middle transform / warehouse layer -->
+  <rect x="112" y="220" width="288" height="72" rx="36" fill="#086B5B" />
+  <rect x="148" y="246" width="156" height="20" rx="10" fill="#E3F0E8" />
+  <circle cx="352" cy="256" r="12" fill="#CBE49C" />
+  <!-- Bottom serving / analytics layer -->
+  <rect x="112" y="328" width="288" height="72" rx="36" fill="#086B5B" />
+  <rect x="148" y="354" width="104" height="20" rx="10" fill="#E3F0E8" />
+  <circle cx="352" cy="364" r="12" fill="#CBE49C" />
+</svg>

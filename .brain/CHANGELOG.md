@@ -2,10 +2,25 @@
 type: project-brain
 title: Data Engineering Roadmap — Changelog
 project: DataEngineering_Roadmap
-last_updated: 2026-11-15
+last_updated: 2026-12-03
 ---
 
 # 📜 Data Engineering Roadmap — Changelog
+
+## [2.0.0] - 2026-12-03 — Data Engineering Academy (`academy/`)
+Brain updated 2026-12-03 from `academy/` as built and committed that day. The vault itself is unchanged.
+### Added
+- **Academy web app** in `academy/`: local-first, interactive learning app (React 18 + Vite 5 + TypeScript, plain CSS tokens adapted from the AdvanCare website, light and dark themes, installable PWA with an offline service worker). Pages: dashboard, roadmap, phase / module / lesson views, timed phase exams, spaced-repetition review, profile, practice playgrounds (SQL, Python, CLI, pipelines, challenges), projects catalogue / workspace / portfolio, certifications.
+- **Curriculum**: 9 phases, 40 modules, 146 lessons, 1,217 questions (568 inline, 467 module, 182 exam), 311 graded exercises (154 SQL, 130 Python, 27 CLI), 18 projects with autogrades, 50 verified credentials (all `costVerifiedOn` 2026-12-02). Lesson tiers: 109 `browser`, 16 `local`, 14 `container`, 7 `cloud`.
+- **Three in-browser engines**: PGlite (real PostgreSQL) with seven deterministic datasets and `EXPLAIN`; Pyodide 0.27.2 in a worker with timeouts and the network blocked; a simulated POSIX shell with an in-memory `git`.
+- **Progress system**: IndexedDB store, SM-2 spaced repetition, weak-area tags, XP, streaks, achievements, study timer, notes and bookmarks; Export / Import JSON and a File System Access sync file with per-record merge and `sanitizeSnapshot` for untrusted imports.
+- **Docs and research**: `academy/docs/` (ARCHITECTURE, SQL_ENGINE, PYTHON_ENGINE, CLI_ENGINE, DATASETS, EXECUTION_TIERS, SETUP) and `academy/research/` (CURRICULUM blueprint, SOURCES, CREDENTIALS, and audits AUDIT_P1_P6_P9, AUDIT_P2_P7, AUDIT_P3, all dated 2026-12-02/03).
+- **Validation**: `src/content/content.test.ts` (structure) and `scripts/validate-content.ts` (behaviour: starter fails, solution scores 1). Run 2026-12-03: 329 of 329 pass (162 SQL, 140 Python, 27 CLI). 17 Vitest test files.
+### Changed
+- `.gitignore` now excludes `academy/node_modules/` and `academy/dist/`.
+- Brain: `PROJECT_CONTEXT.md` (project is now vault + app, counts, how to run), `ARCHITECTURE.md` (new section 5), `DECISIONS.md` (nine academy decisions), `TODO.md` (open academy items). `_BRAIN/` index, status board and cross-project map updated for the app and its AdvanCare design reuse.
+### Notes
+- The vault's 186 Markdown files, lessons and wikilinks are unchanged. The academy replaced MinIO with RustFS / Garage in its own lessons (community MinIO image EOL); the vault still says MinIO.
 
 ## 2026-11-15 — Brain cleanup
 - Verified counts against the vault: 186 Markdown files, 137 lessons (all with the 9 required sections), 14 Mermaid diagrams. Corrected the directory count (23, not 22) and the wikilink count (903 after the 2026-11-09 resource links; 12 intentional example links do not resolve).

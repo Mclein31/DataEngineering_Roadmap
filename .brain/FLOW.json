@@ -1,7 +1,7 @@
 {
  "version": 1,
  "title": "Data Engineering Roadmap",
- "summary": "An Obsidian study vault: a 12-month, five-phase data engineering curriculum with lessons, portfolio projects, certifications and interview prep, tracked from a Home dashboard.",
+ "summary": "An Obsidian study vault (12-month, five-phase data engineering curriculum, projects, certifications, interview prep) plus the Data Engineering Academy in academy/: a local-first React app with real PostgreSQL, Python and a simulated shell in the browser, graded exercises, spaced review and offline progress.",
  "nodes": [
   {
    "id": "learner",
@@ -146,6 +146,198 @@
    "layer": "frontend",
    "detail": "Milestone Gate 5 requires 100 percent of the 30-point Job-Ready Checklist passed before interviews.",
    "file": "20 - Interview Preparation/Job-Ready Checklist.md"
+  },
+  {
+   "id": "app.dashboard",
+   "label": "Academy dashboard",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Continue where you left off, daily goal, reviews due, phase progress, streak and heatmap.",
+   "file": "academy/src/pages/Dashboard.tsx"
+  },
+  {
+   "id": "app.learn",
+   "label": "Phase, module and lesson pages",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "9 phases, 40 modules, 146 lessons with text, callouts, inline quizzes and exercises; end-of-module check (pass 70 percent) and module assignment.",
+   "file": "academy/src/pages/LessonPage.tsx"
+  },
+  {
+   "id": "app.exam",
+   "label": "Timed phase exam",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Timed questions plus coding exercises at the end of each phase, with a pass mark per phase.",
+   "file": "academy/src/pages/ExamPage.tsx"
+  },
+  {
+   "id": "app.review",
+   "label": "Spaced-repetition review",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Queue of missed or due questions scheduled SM-2 style; weak-area tags.",
+   "file": "academy/src/pages/ReviewPage.tsx"
+  },
+  {
+   "id": "app.practice",
+   "label": "Practice playgrounds",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "SQL (persistent My database), Python, CLI and pipelines playgrounds plus standalone challenges.",
+   "file": "academy/src/pages/practice/PracticeRoutes.tsx"
+  },
+  {
+   "id": "app.projects",
+   "label": "Projects",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "18 projects in four execution tiers with starter files, tasks, rubric, autograde and a portfolio page.",
+   "file": "academy/src/pages/projects/ProjectRoutes.tsx"
+  },
+  {
+   "id": "app.certs",
+   "label": "Credentials",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "50 verified credentials (25 free, 7 affordable, 18 paid) with cost, prep hours and official links.",
+   "file": "academy/src/pages/CertificationsPage.tsx"
+  },
+  {
+   "id": "app.profile",
+   "label": "Profile and settings",
+   "kind": "screen",
+   "layer": "frontend",
+   "detail": "Achievements, history, notes, bookmarks, goal, theme, export and import, sync file, reset.",
+   "file": "academy/src/pages/Profile.tsx"
+  },
+  {
+   "id": "app.workbench",
+   "label": "Exercise workbench",
+   "kind": "component",
+   "layer": "frontend",
+   "detail": "CodeMirror editor, hints, run and grade, results panel; one workbench per engine (SQL, Python, CLI).",
+   "file": "academy/src/components/workbench/ExerciseWorkbench.tsx"
+  },
+  {
+   "id": "dec.pass",
+   "label": "Exercise passed?",
+   "kind": "decision",
+   "layer": "frontend",
+   "detail": "Starter must fail and solution must score 1 (checked offline by the validator); the learner's score is the weighted share of checks passed.",
+   "file": "academy/src/components/workbench/useExercise.ts"
+  },
+  {
+   "id": "dec.exam",
+   "label": "Exam passed?",
+   "kind": "decision",
+   "layer": "frontend",
+   "detail": "Score against the phase pass mark; missed questions go to the review queue.",
+   "file": "academy/src/lib/exam.ts"
+  },
+  {
+   "id": "cfg.content",
+   "label": "Typed curriculum content",
+   "kind": "config",
+   "layer": "backend",
+   "detail": "Phases, projects and credentials as TypeScript objects typed by the fixed contract in types.ts; loaded as one lazy chunk (about 1.45 MB gzip).",
+   "file": "academy/src/content/index.ts"
+  },
+  {
+   "id": "cfg.tokens",
+   "label": "Design tokens and fonts",
+   "kind": "config",
+   "layer": "frontend",
+   "detail": "Paper, ink and teal tokens with light and dark themes; self-hosted Bricolage Grotesque and Instrument Sans.",
+   "file": "academy/src/styles/tokens.css"
+  },
+  {
+   "id": "svc.sql",
+   "label": "SQL engine (PGlite)",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Real PostgreSQL in WASM in a Web Worker; seven deterministic datasets; 10 s timeout; grading on a throwaway database.",
+   "file": "academy/src/engines/sql/index.ts"
+  },
+  {
+   "id": "svc.python",
+   "label": "Python engine (Pyodide)",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Pyodide 0.27.2 in a Web Worker; virtual files, hard timeout, network blocked while learner code runs.",
+   "file": "academy/src/engines/python/index.ts"
+  },
+  {
+   "id": "svc.cli",
+   "label": "CLI engine (simulated shell)",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Pure TypeScript POSIX shell and in-memory filesystem with pipes, scripts and a simulated git; no host access.",
+   "file": "academy/src/engines/cli/index.ts"
+  },
+  {
+   "id": "st.progress",
+   "label": "Progress store (IndexedDB)",
+   "kind": "store",
+   "layer": "backend",
+   "detail": "Lesson completion, quiz and exercise scores, drafts, notes, review cards, XP, streaks, achievements and settings, per browser profile.",
+   "file": "academy/src/state/store.ts"
+  },
+  {
+   "id": "svc.srs",
+   "label": "Review scheduler (SM-2)",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Computes the next due date and ease of each review card from the learner's answers.",
+   "file": "academy/src/state/srs.ts"
+  },
+  {
+   "id": "svc.sync",
+   "label": "Export, import and sync",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Sanitizes imported snapshots field by field and merges per record by updatedAt so repeated syncs never double-count.",
+   "file": "academy/src/state/sync.ts"
+  },
+  {
+   "id": "svc.sw",
+   "label": "Offline service worker",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Precaches the shell and caches hashed assets, PGlite files and the pinned Pyodide and Mermaid CDN files after first use.",
+   "file": "academy/public/sw.js"
+  },
+  {
+   "id": "job.validate",
+   "label": "Content validator",
+   "kind": "job",
+   "layer": "backend",
+   "detail": "Grades every exercise and project autograde with the app's own graders: starter must fail, solution must score 1 (329 of 329 on 2026-12-03).",
+   "file": "academy/scripts/validate-content.ts"
+  },
+  {
+   "id": "ext.advancare",
+   "label": "AdvanCare website design system",
+   "kind": "external",
+   "layer": "external",
+   "detail": "Source of the tokens, palette and fonts, copied once into the academy (no build-time link).",
+   "file": ""
+  },
+  {
+   "id": "ext.cdn",
+   "label": "jsDelivr CDN",
+   "kind": "external",
+   "layer": "external",
+   "detail": "Serves the pinned Pyodide 0.27.2 runtime and Mermaid 11.4.1; needed online once, then cached.",
+   "file": ""
+  },
+  {
+   "id": "ext.syncfile",
+   "label": "Sync file or export JSON",
+   "kind": "external",
+   "layer": "external",
+   "detail": "A progress snapshot on disk (File System Access API in Chromium, Export or Import in any browser) moved between the Mac and the Linux laptop.",
+   "file": ""
   }
  ],
  "edges": [
@@ -278,6 +470,211 @@
    "from": "dec.jobready",
    "to": "doc.p5",
    "label": "no: keep studying"
+  },
+  {
+   "from": "learner",
+   "to": "app.dashboard",
+   "label": "opens"
+  },
+  {
+   "from": "app.dashboard",
+   "to": "app.learn",
+   "label": "continue lesson"
+  },
+  {
+   "from": "app.dashboard",
+   "to": "app.review",
+   "label": "reviews due"
+  },
+  {
+   "from": "app.dashboard",
+   "to": "app.practice",
+   "label": "practice"
+  },
+  {
+   "from": "app.dashboard",
+   "to": "app.projects",
+   "label": "projects"
+  },
+  {
+   "from": "app.dashboard",
+   "to": "app.certs",
+   "label": "credentials"
+  },
+  {
+   "from": "app.dashboard",
+   "to": "app.profile",
+   "label": "settings"
+  },
+  {
+   "from": "app.learn",
+   "to": "app.exam",
+   "label": "end of phase"
+  },
+  {
+   "from": "app.learn",
+   "to": "app.workbench",
+   "label": "exercise block"
+  },
+  {
+   "from": "app.exam",
+   "to": "app.workbench",
+   "label": "exam exercises"
+  },
+  {
+   "from": "app.review",
+   "to": "app.workbench",
+   "label": "retry exercise"
+  },
+  {
+   "from": "app.practice",
+   "to": "app.workbench",
+   "label": "playground"
+  },
+  {
+   "from": "app.projects",
+   "to": "app.workbench",
+   "label": "autograde"
+  },
+  {
+   "from": "app.workbench",
+   "to": "svc.sql",
+   "label": "SQL"
+  },
+  {
+   "from": "app.workbench",
+   "to": "svc.python",
+   "label": "Python"
+  },
+  {
+   "from": "app.workbench",
+   "to": "svc.cli",
+   "label": "shell"
+  },
+  {
+   "from": "app.workbench",
+   "to": "dec.pass",
+   "label": "grade"
+  },
+  {
+   "from": "dec.pass",
+   "to": "st.progress",
+   "label": "yes: save score, XP"
+  },
+  {
+   "from": "dec.pass",
+   "to": "app.workbench",
+   "label": "no: hints, retry"
+  },
+  {
+   "from": "app.exam",
+   "to": "dec.exam",
+   "label": "submit"
+  },
+  {
+   "from": "dec.exam",
+   "to": "st.progress",
+   "label": "yes: phase passed"
+  },
+  {
+   "from": "dec.exam",
+   "to": "app.review",
+   "label": "no: review weak tags"
+  },
+  {
+   "from": "app.learn",
+   "to": "st.progress",
+   "label": "completion"
+  },
+  {
+   "from": "app.learn",
+   "to": "cfg.content",
+   "label": "reads"
+  },
+  {
+   "from": "app.exam",
+   "to": "cfg.content",
+   "label": "reads"
+  },
+  {
+   "from": "app.projects",
+   "to": "cfg.content",
+   "label": "reads"
+  },
+  {
+   "from": "app.certs",
+   "to": "cfg.content",
+   "label": "reads credentials"
+  },
+  {
+   "from": "doc.lessons",
+   "to": "cfg.content",
+   "label": "source material"
+  },
+  {
+   "from": "app.review",
+   "to": "svc.srs",
+   "label": "schedules"
+  },
+  {
+   "from": "svc.srs",
+   "to": "st.progress",
+   "label": "reads and writes cards"
+  },
+  {
+   "from": "app.profile",
+   "to": "svc.sync",
+   "label": "export, import, sync"
+  },
+  {
+   "from": "st.progress",
+   "to": "svc.sync",
+   "label": "snapshot"
+  },
+  {
+   "from": "svc.sync",
+   "to": "ext.syncfile",
+   "label": "reads and writes"
+  },
+  {
+   "from": "svc.python",
+   "to": "ext.cdn",
+   "label": "loads Pyodide once"
+  },
+  {
+   "from": "svc.sw",
+   "to": "ext.cdn",
+   "label": "caches"
+  },
+  {
+   "from": "svc.sw",
+   "to": "app.dashboard",
+   "label": "serves offline"
+  },
+  {
+   "from": "ext.advancare",
+   "to": "cfg.tokens",
+   "label": "design copied from"
+  },
+  {
+   "from": "cfg.tokens",
+   "to": "app.dashboard",
+   "label": "styles every page"
+  },
+  {
+   "from": "job.validate",
+   "to": "cfg.content",
+   "label": "checks every exercise"
+  },
+  {
+   "from": "job.validate",
+   "to": "svc.sql",
+   "label": "grades with"
+  },
+  {
+   "from": "job.validate",
+   "to": "svc.cli",
+   "label": "grades with"
   }
  ],
  "flows": [
@@ -314,6 +711,48 @@
     "doc.p5",
     "dec.jobready",
     "doc.interview"
+   ]
+  },
+  {
+   "name": "Academy: do a lesson exercise",
+   "steps": [
+    "learner",
+    "app.dashboard",
+    "app.learn",
+    "app.workbench",
+    "dec.pass",
+    "st.progress"
+   ]
+  },
+  {
+   "name": "Academy: phase exam",
+   "steps": [
+    "learner",
+    "app.dashboard",
+    "app.learn",
+    "app.exam",
+    "dec.exam",
+    "st.progress"
+   ]
+  },
+  {
+   "name": "Academy: spaced review",
+   "steps": [
+    "learner",
+    "app.dashboard",
+    "app.review",
+    "svc.srs",
+    "st.progress"
+   ]
+  },
+  {
+   "name": "Academy: move progress between machines",
+   "steps": [
+    "learner",
+    "app.dashboard",
+    "app.profile",
+    "svc.sync",
+    "ext.syncfile"
    ]
   }
  ]

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Data Engineering Academy</title>
+    <meta
+      name="description"
+      content="A local-first, hands-on data engineering course: SQL, Python and the command line run right in your browser."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#086B5B" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <script>
+      // Apply the saved theme before the first paint (the app keeps it in step afterwards).
+      try {
+        var t = localStorage.getItem('academy-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>The Data Engineering Academy needs JavaScript: lessons, exercises and your progress all run in the browser.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

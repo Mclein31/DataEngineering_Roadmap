@@ -2,7 +2,7 @@
 type: project-brain
 title: Data Engineering Roadmap — Notes
 project: DataEngineering_Roadmap
-last_updated: 2026-11-15
+last_updated: 2026-12-03
 ---
 
 # 📝 Data Engineering Roadmap — Notes
@@ -19,3 +19,14 @@ Links inside Markdown tables escape the pipe (`[[Note\|Alias]]`). A naive link c
 
 ## Lesson IDs
 155 notes carry an `id:` frontmatter field (the 137 lessons plus other notes). Lesson files are named `<ID> - <Title>.md`, e.g. `LNX-01 - Shell Navigation and Permissions.md`.
+
+## Academy gotchas (2026-12-03)
+- **Dev server does not test offline.** The service worker registers only in production builds. Use `npm run build && npm run preview` to test offline behaviour; the app uses `HashRouter`, so every route resolves to `index.html`.
+- **Pyodide and Mermaid come from jsDelivr**, pinned (`pyodide/v0.27.2`, `mermaid@11.4.1`). Open one Python exercise (and one using pandas) once online so the service worker caches them. A failed first load reports "Could not load the Python runtime…" and retries on the next call.
+- **PGlite WASM is large** (`pglite.wasm` 9.5 MB + `pglite.data` 6.3 MB) and is fetched on first SQL use. Vite needs `optimizeDeps.exclude: ['@electric-sql/pglite']` (already set in `vite.config.ts`).
+- **SQL runtime differences from a server** that surprise learners (and exercise authors): one database and one connection, so no `CREATE DATABASE`, no concurrent sessions, no `COPY` from server files, only `plpgsql`, session starts as superuser, 10 s timeout by worker restart. Table in `academy/docs/SQL_ENGINE.md`.
+- **Datasets are deterministic**: a seeded PRNG generates them (no `random()` in SQL), the data's "today" is 2026-11-30 18:00 UTC, and each has deliberate edge cases (duplicates, NULLs, late rows, a broken running balance). Changing a generator changes expected results, so re-run the validator.
+- **Validator semantics.** `validate-content.ts` runs host `python3`, skips (and lists) exercises whose package the host lacks, and treats a starter that already passes as a failure. It takes about 2 minutes; filter with `--kind`, `--phase`, `--id`, `--only solution`.
+- **Progress is per browser profile and origin.** Two ports (`localhost:5173` dev vs `4173` preview) or two browsers each have their own IndexedDB; use Export / Import or the sync file to move progress.
+- **Content ids** are kebab-case and globally unique within their kind; `content.test.ts` found two duplicate question ids during the P3 pass, so run it after every content edit.
+- **Obsidian sees `academy/`.** The vault root contains `academy/` with Markdown docs and `node_modules/` when installed; if Obsidian search or graph gets noisy, exclude `academy/` in Obsidian's "Excluded files" setting. (Not configured in the brain; a suggestion.)

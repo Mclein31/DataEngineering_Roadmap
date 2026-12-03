@@ -1,0 +1,272 @@
+/*
+ * Data Engineering Academy — design tokens.
+ * Base: the AdvanCare palette (paper / ink / teal / mint / lime / gold / red / blue), Bricolage Grotesque
+ * for titles, Instrument Sans for everything else, calm shadows, 160–240 ms ease-out-quart motion.
+ *
+ * Shared names every worker can rely on:
+ *   --bg            page ground                      --surface / --surface-2   cards / wells, sidebars, code
+ *   --ink           primary text                     --muted                   secondary text (≥ 4.5:1 on every surface)
+ *   --line          card edges, dividers             --line-soft / --control   row rules / input borders (≥ 3:1)
+ *   --accent        the one action + data hue        --accent-ink              text/icons ON an --accent fill
+ *   --accent-soft   pale accent wash (selected)      --accent-text             accent-coloured text on bg/surface
+ *   --success / --warning / --danger / --info        each with a -soft background and an -ink text pair
+ *   --radius-xs/sm/md/lg/full, --space-<px> (4px grid, named by pixels: --space-8 = 8px),
+ *   --font-body / --font-display / --font-mono, --shadow-sm/md/lg, --ease, --dur-fast/--dur/--dur-slow.
+ *
+ * Theme: <html data-theme="light|dark">. Without the attribute the OS preference wins.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Surfaces ---- */
+  --bg: #f7f9f5;            /* AdvanCare paper */
+  --surface: #fcfdfb;       /* AdvanCare white */
+  --surface-2: #eef3ee;     /* wells, code, sidebar hover */
+  --surface-3: #e5ece6;     /* pressed / active nav pill */
+  --overlay: rgba(23, 62, 55, 0.32);
+
+  /* ---- Text ---- */
+  --ink: #173e37;
+  --muted: #536d65;         /* 5.3:1 on --bg, 5.0:1 on --surface-2 */
+  --ink-inverse: #f7f9f5;
+
+  /* ---- Lines ---- */
+  --line: #d3dfd7;
+  --line-soft: #e3ebe5;
+  --control: #80958a;       /* input borders: 3.1:1 on --surface */
+
+  /* ---- Accent (teal) ---- */
+  --accent: #086b5b;
+  --accent-hover: #124e43;  /* AdvanCare deep */
+  --accent-ink: #ffffff;    /* 6.4:1 on --accent */
+  --accent-soft: #e3f0e8;   /* AdvanCare mint */
+  --accent-text: #086b5b;
+  --highlight: #cbe49c;     /* AdvanCare lime: selection, done marks */
+  --highlight-ink: #173e37;
+
+  /* ---- Status ---- */
+  --success: #3f6b1f;
+  --success-soft: #e8f2d6;
+  --success-ink: #2e4f16;
+  --warning: #996116;       /* AdvanCare gold */
+  --warning-soft: #fff1d6;
+  --warning-ink: #7a4c0f;
+  --danger: #a83a32;        /* AdvanCare red */
+  --danger-soft: #fbe9e7;
+  --danger-ink: #8a2c25;
+  --info: #376e85;          /* AdvanCare blue */
+  --info-soft: #e4eff3;
+  --info-ink: #2a5768;
+
+  /* ---- Execution tiers (badges) ---- */
+  --tier-browser: var(--accent-text);
+  --tier-browser-bg: var(--accent-soft);
+  --tier-local: var(--info-ink);
+  --tier-local-bg: var(--info-soft);
+  --tier-container: #4f5f22;
+  --tier-container-bg: #eef4dc;
+  --tier-cloud: var(--warning-ink);
+  --tier-cloud-bg: var(--warning-soft);
+
+  /* ---- Data viz ---- */
+  --heat-0: #e7eee8;
+  --heat-1: #c7e2d3;
+  --heat-2: #8cc5ad;
+  --heat-3: #3f9a83;
+  --heat-4: #086b5b;
+
+  /* ---- Code highlighting ---- */
+  --code-bg: #eef3ee;
+  --code-ink: #173e37;
+  --code-keyword: #086b5b;
+  --code-string: #8a5410;
+  --code-number: #2a5768;
+  --code-comment: #566c64;
+  --code-function: #5b4a8a;
+  --code-punct: #536d65;
+
+  /* ---- Type ---- */
+  --font-body: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Bricolage Grotesque", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Code", "JetBrains Mono", Menlo, Consolas,
+    "Liberation Mono", "DejaVu Sans Mono", monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-prose: 1.65;
+
+  /* ---- Space (4px grid, named in pixels like AdvanCare) ---- */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+
+  /* ---- Shape ---- */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* ---- Elevation: calm, ink-tinted ---- */
+  --shadow-sm: 0 1px 2px rgba(23, 62, 55, 0.06);
+  --shadow-md: 0 4px 12px -2px rgba(23, 62, 55, 0.1);
+  --shadow-lg: 0 12px 32px -4px rgba(23, 62, 55, 0.16);
+
+  /* ---- Focus ---- */
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /* ---- Motion ---- */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);       /* ease-out-quart */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 160ms;
+  --dur: 200ms;
+  --dur-slow: 240ms;
+
+  /* ---- Layout ---- */
+  --sidebar-w: 232px;
+  --topbar-h: 56px;
+  --bottombar-h: 60px;
+  --content-max: 1180px;
+  --prose-max: 70ch;
+}
+
+/* Dark: a green-black ground tinted from the ink, lightness steps for depth, colour on data and the one action. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0f1513;
+  --surface: #151c1a;
+  --surface-2: #1b2421;
+  --surface-3: #232e2a;
+  --overlay: rgba(0, 0, 0, 0.55);
+
+  --ink: #e4ece8;
+  --muted: #9db0a8;
+  --ink-inverse: #0f1513;
+
+  --line: #26312d;
+  --line-soft: #1f2926;
+  --control: #647a72;
+
+  --accent: #4fbfa5;
+  --accent-hover: #6fd0b8;
+  --accent-ink: #06231d;
+  --accent-soft: #16302a;
+  --accent-text: #6fd0b8;
+  --highlight: #b9d77f;
+  --highlight-ink: #10201b;
+
+  --success: #b9d77f;
+  --success-soft: #1f2a16;
+  --success-ink: #c6e195;
+  --warning: #e2b464;
+  --warning-soft: #2c2314;
+  --warning-ink: #ebc47f;
+  --danger: #f08a80;
+  --danger-soft: #2e1917;
+  --danger-ink: #f5a59d;
+  --info: #8ec1d6;
+  --info-soft: #172830;
+  --info-ink: #a5cfe0;
+
+  --tier-container: #c6e195;
+  --tier-container-bg: #1f2a16;
+
+  --heat-0: #1d2623;
+  --heat-1: #1c4237;
+  --heat-2: #24705d;
+  --heat-3: #3a9d84;
+  --heat-4: #6fd0b8;
+
+  --code-bg: #111816;
+  --code-ink: #dbe5e0;
+  --code-keyword: #6fd0b8;
+  --code-string: #e2b464;
+  --code-number: #8ec1d6;
+  --code-comment: #829990;
+  --code-function: #c5b4f0;
+  --code-punct: #9db0a8;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px -2px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 40px -6px rgba(0, 0, 0, 0.6);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0f1513;
+    --surface: #151c1a;
+    --surface-2: #1b2421;
+    --surface-3: #232e2a;
+    --overlay: rgba(0, 0, 0, 0.55);
+
+    --ink: #e4ece8;
+    --muted: #9db0a8;
+    --ink-inverse: #0f1513;
+
+    --line: #26312d;
+    --line-soft: #1f2926;
+    --control: #647a72;
+
+    --accent: #4fbfa5;
+    --accent-hover: #6fd0b8;
+    --accent-ink: #06231d;
+    --accent-soft: #16302a;
+    --accent-text: #6fd0b8;
+    --highlight: #b9d77f;
+    --highlight-ink: #10201b;
+
+    --success: #b9d77f;
+    --success-soft: #1f2a16;
+    --success-ink: #c6e195;
+    --warning: #e2b464;
+    --warning-soft: #2c2314;
+    --warning-ink: #ebc47f;
+    --danger: #f08a80;
+    --danger-soft: #2e1917;
+    --danger-ink: #f5a59d;
+    --info: #8ec1d6;
+    --info-soft: #172830;
+    --info-ink: #a5cfe0;
+
+    --tier-container: #c6e195;
+    --tier-container-bg: #1f2a16;
+
+    --heat-0: #1d2623;
+    --heat-1: #1c4237;
+    --heat-2: #24705d;
+    --heat-3: #3a9d84;
+    --heat-4: #6fd0b8;
+
+    --code-bg: #111816;
+    --code-ink: #dbe5e0;
+    --code-keyword: #6fd0b8;
+    --code-string: #e2b464;
+    --code-number: #8ec1d6;
+    --code-comment: #829990;
+    --code-function: #c5b4f0;
+    --code-punct: #9db0a8;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 4px 14px -2px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 16px 40px -6px rgba(0, 0, 0, 0.6);
+  }
+}
