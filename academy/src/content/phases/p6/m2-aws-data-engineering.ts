@@ -484,7 +484,7 @@ Crawlers scan S3 prefixes, infer schemas (JSON, CSV, Parquet), and register tabl
 - **Dangerous in production**: If one malformed JSON file arrives with a string in a numeric field, a Crawler can silently mutate your column type or split one table into 50 broken tables. Production teams prefer **explicit DDL**, **Apache Iceberg catalogs**, or **dbt/Terraform-managed schemas** over blind scheduled Crawlers.
 
 ### C. AWS Glue ETL Jobs
-Serverless PySpark (or lightweight Python Shell) jobs billed per second (1-minute minimum) in **DPUs (Data Processing Units)** — 1 standard DPU (\`G.1X\`) provides 4 vCPUs and 16 GB RAM at **$0.44 per DPU-hour** on standard Glue 5.0 and earlier (with **Glue 6.0** introducing ~30% lower base DPU rates at ~$0.308/DPU-hr, plus further discounts via **Glue Flex** execution and **Graviton** workers for non-urgent batch jobs).
+Serverless PySpark (or lightweight Python Shell) jobs billed per second (1-minute minimum) in **DPUs (Data Processing Units)** — 1 standard DPU (\`G.1X\`) provides 4 vCPUs and 16 GB RAM at **$0.44 per DPU-hour** on Glue versions 2.0 to 5.1 (AWS's pricing page, December 2026). **Glue 6.0**, now the default version for new jobs, has its own per-worker-type rates, so read the current rate off the pricing page before you budget; **Glue Flex** execution and **Graviton** workers are the usual discounts for non-urgent batch jobs.
 - **Job Bookmarks**: Track which S3 files have already been processed so incremental batch jobs do not reprocess yesterday's raw files.
 - **DynamicFrames vs. Spark DataFrames**: Glue's \`DynamicFrame\` handles dirty semi-structured JSON with mixed types (\`ResolveChoice\`), then converts cleanly via \`.toDF()\` to standard PySpark DataFrames for transformations.
 
@@ -980,7 +980,7 @@ docker run -d --name localstack --memory=1536m \\
   -p 127.0.0.1:4566:4566 \\
   -e LOCALSTACK_AUTH_TOKEN="$LOCALSTACK_AUTH_TOKEN" \\
   -e SERVICES=s3,iam,sts,kinesis \\
-  localstack/localstack:latest
+  localstack/localstack:2026.11
 
 # Create a 1-shard Kinesis stream and push a test order event at $0
 aws --profile localstack --endpoint-url=http://localhost:4566 \\

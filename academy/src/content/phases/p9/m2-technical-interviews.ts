@@ -3237,7 +3237,7 @@ assert res["is_reconciled"] is True and res["amount_mismatches"] == []`,
         'Follow the 4-phase incident response framework (Triage -> Contain & Communicate -> Remediate -> Prevent) for every scenario question',
         'Deliver complete, production-grounded answers for late data, 3 AM pipeline failures, duplicate rows, upstream schema drift, and cloud cost spikes',
         'Debug and fix a real-world SQL fan-out join bug that silently duplicates revenue metrics',
-        'Defend row vs. columnar storage, Spark Catalyst + AQE skew handling, and Kafka 4.0 KRaft consensus clearly in senior technical rounds',
+        'Defend row vs. columnar storage, Spark Catalyst + AQE skew handling, and Kafka 4.x KRaft consensus clearly in senior technical rounds',
       ],
       blocks: [
         {
@@ -3374,7 +3374,7 @@ Interviewers listen for structure and for what you *ask*, more than for a perfec
 | :--- | :--- |
 | **Row (Postgres) vs. Columnar (Parquet/DuckDB)** | Postgres packs whole rows in 8 KB slotted pages + WAL for fast point lookups & ACID single-row updates, wasting I/O on wide analytical scans. Parquet/DuckDB store homogeneous columns contiguously in row groups, unlocking RLE/dictionary compression, column pruning (read only 2 of 80 columns), and CPU SIMD vectorized loops — terrible for single-row OLTP updates due to write amplification. |
 | **Spark Catalyst & AQE** | Catalyst compiles SQL/DataFrames through Unresolved → Analyzed → Optimized Logical Plan (predicate pushdown, column pruning) → Physical Plan. **Adaptive Query Execution (AQE)** re-optimizes *between shuffle stages* at runtime: coalescing tiny post-shuffle partitions, switching Sort-Merge Joins to Broadcast Hash Joins when filtered tables shrink below threshold, and splitting skewed partitions automatically. |
-| **Kafka 4.0 KRaft vs. ZooKeeper** | ZooKeeper stored cluster metadata outside Kafka, causing slow 30s+ controller failovers and scaling ceilings. Kafka 4.0 removed ZooKeeper completely: **KRaft** stores metadata inside a replicated internal Raft log (\`@metadata\`), keeping follower controllers hot in memory for sub-second failover and millions of partitions. |`,
+| **Kafka 4.x KRaft vs. ZooKeeper** | ZooKeeper stored cluster metadata outside Kafka, causing slow 30s+ controller failovers and scaling ceilings. Kafka 4.0 removed ZooKeeper completely: **KRaft** stores metadata inside a replicated internal Raft log (\`@metadata\`), keeping follower controllers hot in memory for sub-second failover and millions of partitions. |`,
         },
         {
           type: 'quiz',

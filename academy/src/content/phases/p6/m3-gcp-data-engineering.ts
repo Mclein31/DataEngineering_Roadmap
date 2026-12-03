@@ -865,7 +865,7 @@ gcloud dataproc batches submit pyspark \\
 
 ## 4. Cloud Composer (Managed Apache Airflow) — Major Cost Warning!
 
-**Cloud Composer** runs fully managed Apache Airflow on GKE Autopilot, integrating tightly with BigQuery, Dataflow, and Dataproc operators.
+**Cloud Composer** (Google's docs say it is evolving into a product called *Managed Service for Apache Airflow*; this course keeps the Composer name used by the API, Terraform and older tutorials) runs fully managed Apache Airflow on GKE Autopilot, integrating tightly with BigQuery, Dataflow, and Dataproc operators.
 
 > **Cost Reality Check**: Because Cloud Composer maintains an always-on GKE control plane, Airflow scheduler, web server, and Cloud SQL metadata database, even the smallest environment costs **~$300–$400/month continuously** — with **no Always Free tier**!
 > - **For learning / personal projects**: Develop Airflow DAGs locally via Docker (or Astro CLI), OR use **BigQuery Scheduled Queries** ($0 orchestration fee) and **Cloud Workflows / Cloud Scheduler** (pennies/month)!

@@ -1,13 +1,15 @@
-import { expect, test } from '@playwright/test';
-import { challengeUrl, expectPassed } from './helpers';
+import { expect, test } from './fixtures';
+import { challengeUrl, escapeRegExp, expectPassed } from './helpers';
+import { exerciseById } from './registry';
 
+// The exercise is found by id; its title comes from the content registry, so renaming it cannot break the test.
 const ID = 'p1-m3-l1-ex2';
-const TITLE = 'Apply Least-Privilege POSIX Octal Permissions';
+const TITLE = exerciseById(ID, 'cli').title;
 
 test.describe('CLI engine (simulated shell)', () => {
   test('runs commands and grades the session', async ({ page }) => {
     await page.goto(challengeUrl(ID));
-    const term = page.getByRole('textbox', { name: new RegExp(`^Terminal for ${TITLE} command line`) });
+    const term = page.getByRole('textbox', { name: new RegExp(`^Terminal for ${escapeRegExp(TITLE)} command line`) });
     await expect(term).toBeVisible();
 
     await page.getByRole('button', { name: /^Check$/ }).click();
@@ -20,7 +22,7 @@ test.describe('CLI engine (simulated shell)', () => {
       await page.keyboard.type(line);
       await page.keyboard.press('Enter');
     }
-    await expect(page.getByRole('log', { name: new RegExp(`^Terminal for ${TITLE} output`) })).toContainText('-rwxr-x---');
+    await expect(page.getByRole('log', { name: new RegExp(`^Terminal for ${escapeRegExp(TITLE)} output`) })).toContainText('-rwxr-x---');
     await page.getByRole('button', { name: /^Check$/ }).click();
     await expectPassed(page, TITLE);
   });

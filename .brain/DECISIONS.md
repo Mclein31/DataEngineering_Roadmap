@@ -129,7 +129,7 @@ Every credential in `src/content/credentials.ts` was checked against the issuer'
 Exam codes, prices and free tiers change often (for example DP-203, COF-C02 and Terraform 003 were retired, and AWS Cloud Quest: Data Analytics is not free). A stale price would mislead a learner who is budgeting.
 
 ### Consequences
-There are 50 credentials, all dated 2026-12-02. The next re-verification is due by 2027-06-01 (see [[TODO]]).
+There are 49 credentials (LFS169 was retired and removed on 2026-12-03); prices are dated 2026-12-02 and links and status were re-checked 2026-12-03. The next re-verification is due by 2027-06-01 (see [[TODO]]).
 
 ## 2026-12-03 — Every exercise must pass a behavioural validator
 
@@ -198,3 +198,26 @@ The first round's service worker cached the Pyodide and Mermaid CDN files only a
 
 ### Consequences
 Offline works only in production builds. The orchestrator checked with the network off that a pandas exercise ran and graded, a Mermaid diagram rendered and SQL ran.
+
+## 2026-12-03 — Apache Polaris as the single local Iceberg REST catalog
+
+### Decision
+The P8 lesson and the lakehouse project use `apache/polaris:1.9.1` with RustFS 1.0.7. `tabulario/iceberg-rest` and `apache/iceberg-rest-fixture` are no longer used anywhere.
+
+### Reason
+`tabulario/iceberg-rest` has had no release since 2024, and Apache describes the fixture as a test adapter. Lakekeeper is lighter but sends its single storage endpoint to clients, so laptop clients could not reach RustFS without a networking workaround. Polaris has separate client and server endpoints and an official RustFS guide. Tested end to end (see `academy/research/STORAGE_STATUS.md` section 6).
+
+### Consequences
+Polaris runs with its in-memory metastore, so restarting the container forgets the catalog; the lesson documents this and the recovery. Keep `apache/polaris-admin-tool` on the same version if PostgreSQL persistence is added.
+
+## 2026-12-03 — The daily study address is http://127.0.0.1:4173
+
+### Decision
+`vite preview` is pinned to `127.0.0.1:4173` with `strictPort`, and the docs tell learners to use that exact address.
+
+### Reason
+Progress is stored per address. In headed Chrome, `http://localhost` was never granted persistent storage, while `http://127.0.0.1` was after site engagement. A silent port change would also open an empty copy of the app.
+
+### Consequences
+Learners who used `localhost` must export their progress there and import it at `127.0.0.1` (the storage panel says so).
+

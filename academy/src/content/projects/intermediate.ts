@@ -26,7 +26,7 @@ Your job is to build a **containerized, automated incremental API-to-PostgreSQL 
       'Support safe historical backfills (`--since` / `--until`) without corrupting the production high-watermark',
     ],
     requirements: [
-      'Run PostgreSQL 16 and a lightweight local mock REST API server together via `docker-compose.yml` with explicit `mem_limit` caps (combined <= 1 GB) and healthchecks',
+      'Run PostgreSQL 17 and a lightweight local mock REST API server together via `docker-compose.yml` with explicit `mem_limit` caps (combined <= 1 GB) and healthchecks',
       'Persist high-watermarks per pipeline in `pipeline_watermarks(pipeline_name PK, high_watermark timestamptz, updated_at timestamptz)` and audit every run in `ingestion_runs`',
       'Compute each incremental query start as `high_watermark - lookback_minutes` (default 15 minutes) to tolerate clock skew and late API indexing',
       'Paginate through `updated_since` cursor pages with retry/backoff (`429 Retry-After` and `5xx`) and land raw payloads into `raw_api_orders` with `payload_hash` deduplication',
@@ -43,7 +43,7 @@ Your job is to build a **containerized, automated incremental API-to-PostgreSQL 
     TX --> CUR[("curated_orders<br/>Typed Serving Table")]
     TX --> WM
     TX --> RUN[("ingestion_runs<br/>Audit & Metrics")]`,
-    technologies: ['Python 3.12+', 'PostgreSQL 16', 'Docker Compose', 'httpx', 'psycopg v3', 'JSONB & ON CONFLICT', 'uv', 'pytest'],
+    technologies: ['Python 3.12+', 'PostgreSQL 17', 'Docker Compose', 'httpx', 'psycopg v3', 'JSONB & ON CONFLICT', 'uv', 'pytest'],
     starterFiles: {
       'README.md': `# Kestrel Goods — Incremental API-to-PostgreSQL Ingestion
 
@@ -69,7 +69,7 @@ make sync
 \`\`\`
 
 ### Lightweight Fallback (8 GB Linux without Docker for Python)
-Only \`postgres:16-alpine\` (512 MB) and \`mock_api\` (128 MB) need containers — or run \`python mock_api/server.py\` and native PostgreSQL directly with zero Docker overhead (~200 MB total RAM).
+Only \`postgres:17-alpine\` (512 MB) and \`mock_api\` (128 MB) need containers — or run \`python mock_api/server.py\` and native PostgreSQL directly with zero Docker overhead (~200 MB total RAM).
 
 ## Learner TODOs
 - [ ] Explain why a 15-minute lookback window is needed even when the API sorts by \`updated_at\`
@@ -78,7 +78,7 @@ Only \`postgres:16-alpine\` (512 MB) and \`mock_api\` (128 MB) need containers �
 `,
       'docker-compose.yml': `services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kestrel-api2pg-db
     mem_limit: 512m
     environment:
@@ -388,7 +388,7 @@ If the upsert fails mid-batch, the watermark rolls back automatically so the nex
       'In-browser PGlite SQL autograde passes 100% of checks',
     ],
     expectedOutputs: [
-      'Running Docker Compose stack (`postgres:16-alpine` + `mock-api`) under 800 MB combined RAM',
+      'Running Docker Compose stack (`postgres:17-alpine` + `mock-api`) under 800 MB combined RAM',
       'Populated `raw_api_orders`, `curated_orders`, `pipeline_watermarks`, and `ingestion_runs` tables in PostgreSQL',
       'Idempotent CLI supporting default incremental sync and bounded `--since`/`--until` backfills',
       'Passing `pytest -v` and `ruff` checks',
@@ -2147,10 +2147,10 @@ assert len(state["partitions"]["2026-11-04"]) == 1`,
     tier: 'container',
     problem: `**Northstar Logistics** has a Python parcel-shipment batch processor that runs on one engineer's MacBook Air (ARM64) but fails on a teammate's Linux laptop (x86_64) due to mismatched Python/C-library versions, hardcoded local file paths, leaked credentials in code, and startup race conditions where the worker crashes because PostgreSQL has not finished accepting connections yet.
 
-Your job is to **containerize the entire processing environment** using production DevOps hygiene: a slim **multi-stage non-root \`Dockerfile\`**, a multi-arch **\`docker-compose.yml\`** coordinating PostgreSQL 16 + the Python processing worker with explicit \`pg_isready\` healthchecks (\`depends_on: condition: service_healthy\`), Compose \`--profile\` separation, persistent named volumes, 12-factor environment configuration (\`.env.example\`), and strict \`mem_limit\` caps so cold-start reproduction works identically in one command on both Apple Silicon and an 8 GB Ryzen 3 Linux laptop.`,
+Your job is to **containerize the entire processing environment** using production DevOps hygiene: a slim **multi-stage non-root \`Dockerfile\`**, a multi-arch **\`docker-compose.yml\`** coordinating PostgreSQL 17 + the Python processing worker with explicit \`pg_isready\` healthchecks (\`depends_on: condition: service_healthy\`), Compose \`--profile\` separation, persistent named volumes, 12-factor environment configuration (\`.env.example\`), and strict \`mem_limit\` caps so cold-start reproduction works identically in one command on both Apple Silicon and an 8 GB Ryzen 3 Linux laptop.`,
     objectives: [
       'Build a slim, layer-cached, multi-stage `Dockerfile` running as a non-root user with a lean `.dockerignore`',
-      'Orchestrate PostgreSQL 16 and the Python worker with Docker Compose bridge networking, named volumes, and `condition: service_healthy` startup ordering',
+      'Orchestrate PostgreSQL 17 and the Python worker with Docker Compose bridge networking, named volumes, and `condition: service_healthy` startup ordering',
       'Enforce 12-factor configuration via environment variables (zero hardcoded paths or secrets) with fail-fast startup validation',
       'Implement memory-bounded chunked CSV streaming and atomic output writing (`tmp` -> `os.replace`) inside the containerized worker',
       'Isolate database, batch-processing, and test services cleanly with Compose `--profile` and explicit `mem_limit` caps <= 1.2 GB total',
@@ -2158,7 +2158,7 @@ Your job is to **containerize the entire processing environment** using producti
     requirements: [
       'Author a `.dockerignore` excluding `.git`, `.venv`, `__pycache__`, `.env`, and `out/` to keep build contexts tiny and secret-free',
       'Author a multi-stage `Dockerfile` based on multi-arch `python:3.12-slim` (works natively on both `linux/arm64` and `linux/amd64`), installing dependencies before copying `src/` for Docker layer caching, and switching to a non-root `appuser` (`USER appuser`)',
-      'Author `docker-compose.yml` (Compose v2 syntax, no deprecated `version:` key) defining `postgres` (`postgres:16-alpine`, `mem_limit: 512m`, `pg_isready` healthcheck, named volume `pg_data`) and `processor` (`mem_limit: 512m`, `depends_on: postgres: condition: service_healthy`, `profiles: ["run"]`)',
+      'Author `docker-compose.yml` (Compose v2 syntax, no deprecated `version:` key) defining `postgres` (`postgres:17-alpine`, `mem_limit: 512m`, `pg_isready` healthcheck, named volume `pg_data`) and `processor` (`mem_limit: 512m`, `depends_on: postgres: condition: service_healthy`, `profiles: ["run"]`)',
       'Provide `.env.example` documenting all configuration variables (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `INPUT_PATH`, `OUTPUT_PATH`, `CHUNK_SIZE`, `MAX_WEIGHT_KG`) with zero real secrets committed',
       'Implement `src/worker/main.py` with strict fail-fast env-var validation (`load_config`), generator-based chunked CSV reading (`iter_chunks`), invalid-row rejection (`weight_kg <= 0` or `> MAX_WEIGHT_KG`), per-depot SLA metrics (`delivered_count`, `late_count`, `total_weight_kg`), PostgreSQL upsert, and atomic JSON summary output',
       'Add a `--healthcheck` CLI flag verifying config + DB connectivity so container readiness can be probed cleanly',
@@ -2173,7 +2173,7 @@ Your job is to **containerize the entire processing environment** using producti
     end
 
     subgraph NET["Docker Compose Bridge Network (logistics_net)"]
-        PG[("postgres:16-alpine<br/>mem_limit: 512m<br/>Healthcheck: pg_isready<br/>Volume: pg_data")]
+        PG[("postgres:17-alpine<br/>mem_limit: 512m<br/>Healthcheck: pg_isready<br/>Volume: pg_data")]
         WRK["processor (Multi-Stage Non-Root)<br/>mem_limit: 512m<br/>profile: run<br/>Stream Chunks -> Validate -> Upsert"]
     end
 
@@ -2182,11 +2182,11 @@ Your job is to **containerize the entire processing environment** using producti
     PG -->|condition: service_healthy| WRK
     WRK -->|Parameterized Upsert| PG
     WRK -->|tmp + os.replace| OUT`,
-    technologies: ['Docker & Multi-Stage Dockerfiles', 'Docker Compose v2 (Healthchecks & Profiles)', 'PostgreSQL 16', 'Python 3.12+', 'psycopg v3', 'pytest'],
+    technologies: ['Docker & Multi-Stage Dockerfiles', 'Docker Compose v2 (Healthchecks & Profiles)', 'PostgreSQL 17', 'Python 3.12+', 'psycopg v3', 'pytest'],
     starterFiles: {
       'README.md': `# Northstar Logistics — Dockerized Data Processing Environment
 
-Multi-stage non-root Python batch processor orchestrated with PostgreSQL 16 via Docker Compose, healthcheck-gated startup, 12-factor config, and strict memory caps.
+Multi-stage non-root Python batch processor orchestrated with PostgreSQL 17 via Docker Compose, healthcheck-gated startup, 12-factor config, and strict memory caps.
 
 ## Setup
 
@@ -2256,7 +2256,7 @@ ENTRYPOINT ["python", "-m", "worker.main"]
 `,
       'docker-compose.yml': `services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: northstar-pg
     mem_limit: 512m
     environment:
@@ -2476,7 +2476,7 @@ Watch the logs: \`northstar-pg\` boots, runs \`sql/init.sql\`, passes \`pg_isrea
       },
       {
         title: 'Inspect container memory, image size, and cross-arch portability',
-        md: `Check \`docker images\` (target < 220 MB for the slim runtime stage) and \`make stats\` while the stack runs. Confirm both \`postgres:16-alpine\` and \`python:3.12-slim\` pull native multi-arch manifests (\`arm64\` on Apple Silicon, \`amd64\` on Linux Ryzen 3) without slow QEMU emulation.`,
+        md: `Check \`docker images\` (target < 220 MB for the slim runtime stage) and \`make stats\` while the stack runs. Confirm both \`postgres:17-alpine\` and \`python:3.12-slim\` pull native multi-arch manifests (\`arm64\` on Apple Silicon, \`amd64\` on Linux Ryzen 3) without slow QEMU emulation.`,
       },
       {
         title: 'Complete the in-browser worker autograde, pytest suite & README',

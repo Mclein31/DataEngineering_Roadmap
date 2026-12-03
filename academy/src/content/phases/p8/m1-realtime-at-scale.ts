@@ -183,7 +183,7 @@ Traditionally, keeping 90 days of clickstream history in Kafka meant provisionin
 
 ### Local Practice Setup (macOS Apple Silicon & Ubuntu/Debian Linux — 8 GB RAM Friendly)
 
-You can run a real **single-node Kafka 4.0 KRaft broker** (no ZooKeeper!) using ~600 MB RAM — safe even on an **8 GB Ryzen 3 3250U laptop** alongside your browser:
+You can run a real **single-node Kafka 4.x KRaft broker** (no ZooKeeper!) using ~600 MB RAM — safe even on an **8 GB Ryzen 3 3250U laptop** alongside your browser:
 
 \`\`\`bash
 # macOS (Apple Silicon / Intel) — install Docker Desktop or lightweight Colima
@@ -194,7 +194,7 @@ colima start --cpu 2 --memory 4
 sudo apt-get update && sudo apt-get install -y docker.io docker-compose-plugin
 sudo usermod -aG docker "$USER"
 
-# Run Kafka 4.0 in KRaft mode with strict 768 MB memory limit (works on both macOS & Linux)
+# Run Kafka 4.x in KRaft mode with strict 768 MB memory limit (works on both macOS & Linux)
 docker run -d --name kafka4-kraft \\
   --memory=768m \\
   -p 9092:9092 \\
@@ -209,7 +209,7 @@ docker run -d --name kafka4-kraft \\
   -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \\
   -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \\
   -e KAFKA_HEAP_OPTS="-Xms256m -Xmx512m" \\
-  apache/kafka:4.0.0
+  apache/kafka:4.4.0
 
 # Teardown when done to free RAM immediately
 docker rm -f kafka4-kraft
@@ -420,7 +420,7 @@ assert res["hot_partitions"] == [corp_part], f"Expected hot partition [{corp_par
       ],
       references: [
         {
-          title: 'Apache Kafka 4.0 Documentation — Design, Transactions & KRaft',
+          title: 'Apache Kafka 4.x Documentation — Design, Transactions & KRaft',
           url: 'https://kafka.apache.org/documentation/',
           publisher: 'Apache Software Foundation',
         },
@@ -642,7 +642,7 @@ services:
       resources: { limits: { memory: 256M } }
 
   kafka:
-    image: apache/kafka:4.0.0
+    image: apache/kafka:4.4.0
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -657,7 +657,7 @@ services:
       resources: { limits: { memory: 768M } }
 
   connect:
-    image: quay.io/debezium/connect:3.0.0.Final
+    image: quay.io/debezium/connect:3.7.1.Final
     depends_on: [kafka, postgres]
     ports: ["8083:8083"]
     environment:
@@ -1455,12 +1455,12 @@ assert res["emitted"] == expected, f"Expected {expected}, got {res['emitted']}"`
       ],
       references: [
         {
-          title: 'Apache Spark 4.0 — SQL Performance Tuning & Adaptive Query Execution',
+          title: 'Apache Spark 4.x — SQL Performance Tuning & Adaptive Query Execution',
           url: 'https://spark.apache.org/docs/latest/sql-performance-tuning.html#adaptive-query-execution',
           publisher: 'Apache Software Foundation',
         },
         {
-          title: 'Apache Spark 4.0 — Structured Streaming Programming Guide (State Stores & transformWithState)',
+          title: 'Apache Spark 4.x — Structured Streaming Programming Guide (State Stores & transformWithState)',
           url: 'https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html',
           publisher: 'Apache Software Foundation',
         },

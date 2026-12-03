@@ -6,7 +6,7 @@ const advancedProjects: Project[] = [
   /* ====================================================================== */
   {
     id: 'kafka-realtime',
-    title: 'Real-Time Fleet Telemetry Pipeline (Kafka 4.0 KRaft → PostgreSQL)',
+    title: 'Real-Time Fleet Telemetry Pipeline (Kafka 4.x KRaft → PostgreSQL)',
     level: 'advanced',
     phase: 5,
     tier: 'container',
@@ -19,9 +19,9 @@ Right now, telemetry is dumped to overnight CSV exports and loaded into PostgreS
 - Network retries cause the producer to redeliver duplicate \`event_id\` payloads; without deduplication and idempotent sink keys, alert counts double-count
 - Occasional corrupted firmware payloads (missing \`vehicle_id\`, negative speed, malformed JSON) crash naive consumers and stall partition consumption indefinitely
 
-Your job is to build a **containerized, zero-ZooKeeper Apache Kafka 4.0 (KRaft mode) real-time pipeline**: a partitioned telemetry producer with idempotency and deterministic fault injection, a stateful streaming consumer computing **5-minute event-time tumbling windows with watermarking and deduplication**, dead-letter queue (DLQ) routing for poison pills, **idempotent PostgreSQL upserts** for live dashboards, and a documented **at-least-once + idempotent sink vs. Kafka transactional exactly-once** trade-off analysis.`,
+Your job is to build a **containerized, zero-ZooKeeper Apache Kafka 4.x (KRaft mode) real-time pipeline**: a partitioned telemetry producer with idempotency and deterministic fault injection, a stateful streaming consumer computing **5-minute event-time tumbling windows with watermarking and deduplication**, dead-letter queue (DLQ) routing for poison pills, **idempotent PostgreSQL upserts** for live dashboards, and a documented **at-least-once + idempotent sink vs. Kafka transactional exactly-once** trade-off analysis.`,
     objectives: [
-      'Run Apache Kafka 4.0 locally in pure KRaft consensus mode (zero ZooKeeper) with explicit topic partitioning and retention tuned for modest RAM',
+      'Run Apache Kafka 4.x locally in pure KRaft consensus mode (zero ZooKeeper) with explicit topic partitioning and retention tuned for modest RAM',
       'Configure an idempotent Kafka producer (`enable.idempotence=true`, `acks=all`) partitioning deterministically by `vehicle_id` so per-vehicle events preserve partition ordering',
       'Implement event-time tumbling windows with per-partition watermarks and bounded allowed lateness to handle out-of-order cellular telemetry without unbounded state growth',
       'Quarantine malformed poison-pill messages to a dedicated Dead-Letter Queue (`fleet_telemetry_dlq`) with structured error metadata instead of crashing the consumer loop',
@@ -29,7 +29,7 @@ Your job is to build a **containerized, zero-ZooKeeper Apache Kafka 4.0 (KRaft m
       'Measure consumer lag, throughput, and crash-recovery behavior under simulated broker/consumer restarts',
     ],
     requirements: [
-      'Run Apache Kafka 4.0 (`apache/kafka:4.0.0`, pure KRaft single-broker controller+broker) and `postgres:16-alpine` via `docker-compose.yml` with explicit `mem_limit` caps (combined <= 1.25 GB RAM) and healthchecks',
+      'Run Apache Kafka 4.x (`apache/kafka:4.4.0`, pure KRaft single-broker controller+broker) and `postgres:17-alpine` via `docker-compose.yml` with explicit `mem_limit` caps (combined <= 1.25 GB RAM) and healthchecks',
       'Provision two topics automatically via Makefile/init command: `fleet_telemetry` (6 partitions, RF=1 locally) and `fleet_telemetry_dlq` (3 partitions)',
       'Build a Python producer (`src/fleet_stream/producer.py`) keying every message by `vehicle_id`, supporting configurable rate (`--rate 50` default for 8 GB laptops, `--rate 200` on 16 GB Mac) and deterministic injection of 5% out-of-order events, 5% duplicate `event_id` retries, and 2% malformed poison pills',
       'Build a stateful consumer (`src/fleet_stream/consumer.py`) with `enable.auto.commit=false` that validates payloads, routes invalid records to `fleet_telemetry_dlq`, deduplicates by `event_id`, tracks event-time watermarks (`max_event_ts - allowed_lateness`), drops overly late events with logged counters, and aggregates 5-minute tumbling windows per `vehicle_id`',
@@ -39,32 +39,32 @@ Your job is to build a **containerized, zero-ZooKeeper Apache Kafka 4.0 (KRaft m
       'Provide a cold-path JSONL/Parquet archive sink and document exactly-once (EOS) semantics, consumer-group rebalancing, and failure recovery in `README.md`',
     ],
     architecture: `flowchart LR
-    Prod["Telemetry Producer\nPython + confluent-kafka\nKeyed by vehicle_id\nacks=all, idempotence=true"] --> Topic["Kafka 4.0 KRaft\nfleet_telemetry\n6 partitions, zero ZooKeeper"]
+    Prod["Telemetry Producer\nPython + confluent-kafka\nKeyed by vehicle_id\nacks=all, idempotence=true"] --> Topic["Kafka 4.x KRaft\nfleet_telemetry\n6 partitions, zero ZooKeeper"]
     Topic --> Cons["Stateful Stream Consumer\nSchema Check + Dedup\n5-min Event-Time Windows\nWatermark + Allowed Lateness"]
     Cons -->|Invalid JSON / Bad Range| DLQ["Kafka DLQ Topic\nfleet_telemetry_dlq\nError Reason + Raw Payload"]
-    Cons -->|Idempotent Upsert\nPK: vehicle_id, window_start| PG[("PostgreSQL 16\ntelemetry_window_metrics\nfleet_alerts")]
+    Cons -->|Idempotent Upsert\nPK: vehicle_id, window_start| PG[("PostgreSQL 17\ntelemetry_window_metrics\nfleet_alerts")]
     Cons -->|Cold Path Archive| Arch["Local JSONL / Parquet\ndata/archive/dt=YYYY-MM-DD/"]
     Cons -.->|Manual Offset Commit\nAFTER PG Commit| Topic`,
     technologies: [
-      'Apache Kafka 4.0 (KRaft)',
+      'Apache Kafka 4.x (KRaft)',
       'Python 3.12+',
       'confluent-kafka',
-      'PostgreSQL 16',
+      'PostgreSQL 17',
       'psycopg v3',
       'Docker Compose',
       'uv',
       'pytest',
     ],
     starterFiles: {
-      'README.md': `# FleetPulse Logistics — Real-Time Kafka 4.0 KRaft Telemetry Pipeline
+      'README.md': `# FleetPulse Logistics — Real-Time Kafka 4.x KRaft Telemetry Pipeline
 
-Real-time vehicle telemetry streaming pipeline using **Apache Kafka 4.0 (pure KRaft, zero ZooKeeper)**, event-time 5-minute tumbling windows with watermarking, Dead-Letter Queue (DLQ) isolation, and idempotent PostgreSQL upserts.
+Real-time vehicle telemetry streaming pipeline using **Apache Kafka 4.x (pure KRaft, zero ZooKeeper)**, event-time 5-minute tumbling windows with watermarking, Dead-Letter Queue (DLQ) isolation, and idempotent PostgreSQL upserts.
 
 ## Setup
 
 ### macOS (Apple Silicon / Intel) & Linux
 \`\`\`bash
-# 1. Start Kafka 4.0 KRaft (768m cap) + PostgreSQL 16 (384m cap)
+# 1. Start Kafka 4.x KRaft (768m cap) + PostgreSQL 17 (384m cap)
 docker compose up -d
 docker compose ps
 
@@ -94,7 +94,7 @@ make produce
 `,
       'docker-compose.yml': `services:
   kafka:
-    image: apache/kafka:4.0.0
+    image: apache/kafka:4.4.0
     container_name: fleetpulse-kafka-kraft
     mem_limit: 768m
     ports:
@@ -121,7 +121,7 @@ make produce
       retries: 10
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: fleetpulse-postgres
     mem_limit: 384m
     environment:
@@ -148,7 +148,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fleet-stream"
 version = "0.1.0"
-description = "Kafka 4.0 KRaft real-time fleet telemetry pipeline with event-time windowing and idempotent Postgres sink"
+description = "Kafka 4.x KRaft real-time fleet telemetry pipeline with event-time windowing and idempotent Postgres sink"
 requires-python = ">=3.12"
 dependencies = [
   "confluent-kafka>=2.6",
@@ -237,7 +237,7 @@ CREATE TABLE IF NOT EXISTS processed_event_ids (
     processed_at     timestamptz NOT NULL DEFAULT now()
 );
 `,
-      'src/fleet_stream/__init__.py': `"""Real-time Kafka 4.0 KRaft fleet telemetry pipeline."""
+      'src/fleet_stream/__init__.py': `"""Real-time Kafka 4.x KRaft fleet telemetry pipeline."""
 `,
       'src/fleet_stream/producer.py': `"""Deterministic synthetic fleet telemetry producer with fault injection."""
 from __future__ import annotations
@@ -289,7 +289,7 @@ def generate_event(seq: int, rng: random.Random, now: datetime) -> tuple[str | N
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Stream fleet telemetry into Kafka 4.0 KRaft")
+    parser = argparse.ArgumentParser(description="Stream fleet telemetry into Kafka 4.x KRaft")
     parser.add_argument("--rate", type=int, default=50, help="Events per second")
     parser.add_argument("--duration", type=int, default=60, help="Run duration in seconds")
     parser.add_argument("--topic", default="fleet_telemetry")
@@ -384,7 +384,7 @@ def test_validate_event_rejects_negative_speed() -> None:
     },
     tasks: [
       {
-        title: 'Boot Kafka 4.0 in pure KRaft mode and PostgreSQL 16',
+        title: 'Boot Kafka 4.x in pure KRaft mode and PostgreSQL 17',
         md: `Run \`make up && make init\`. Confirm both containers show \`healthy\` via \`docker compose ps\` and verify zero ZooKeeper containers exist. Describe the \`fleet_telemetry\` topic to confirm 6 partitions are assigned to broker node 1.`,
       },
       {
@@ -439,14 +439,14 @@ Call \`consumer.commit(asynchronous=False)\` **strictly after** \`conn.commit()\
       'In-browser Python autograde passes 100% of checks',
     ],
     expectedOutputs: [
-      'Running Kafka 4.0 KRaft + PostgreSQL 16 Docker Compose stack under 1.25 GB combined RAM with zero ZooKeeper',
+      'Running Kafka 4.x KRaft + PostgreSQL 17 Docker Compose stack under 1.25 GB combined RAM with zero ZooKeeper',
       'Populated `telemetry_window_metrics` and `fleet_alerts` tables in PostgreSQL plus `fleet_telemetry_dlq` poison-pill audit trail',
       'Date-partitioned cold-path archive files under `data/archive/`',
       'Consumer lag report (`make lag`) and crash-recovery verification notes in `README.md`',
       'Passing `pytest -v` and `ruff check` runs',
     ],
     rubric: [
-      { criterion: 'Kafka 4.0 KRaft (zero ZooKeeper) and PostgreSQL 16 compose stack boots cleanly within 1.25 GB RAM cap', points: 15 },
+      { criterion: 'Kafka 4.x KRaft (zero ZooKeeper) and PostgreSQL 17 compose stack boots cleanly within 1.25 GB RAM cap', points: 15 },
       { criterion: 'Idempotent producer keys by vehicle_id and injects realistic out-of-order, duplicate, and poison-pill traffic', points: 15 },
       { criterion: 'Event-time tumbling windows, watermark advancement, and allowed-lateness late-event drops behave accurately', points: 20 },
       { criterion: 'Poison-pill validation routes bad records to fleet_telemetry_dlq without stalling partition progress', points: 15 },
@@ -459,7 +459,7 @@ Call \`consumer.commit(asynchronous=False)\` **strictly after** \`conn.commit()\
       'Implement a transactional Kafka→Kafka enrichment stage (`transactional.id`, `isolation.level=read_committed`) and contrast it with the Postgres idempotent sink',
       'Add a lightweight Grafana or SQL CLI live monitor refreshing top speeding vehicles and partition lag every 5 seconds',
     ],
-    hardware: 'Configured specifically for modest hardware: Apache Kafka 4.0 KRaft is pinned to `KAFKA_HEAP_OPTS="-Xmx384m -Xms256m"` (`mem_limit: 768m`) and PostgreSQL to `384m` (~1.15 GB combined). On the 8 GB Ryzen 3 3250U Linux laptop, stream at `--rate 25` to `--rate 50` and avoid launching optional Kafka UI/Grafana containers; on the 16 GB MacBook Air M5, `--rate 200+` runs effortlessly.',
+    hardware: 'Configured specifically for modest hardware: Apache Kafka 4.x KRaft is pinned to `KAFKA_HEAP_OPTS="-Xmx384m -Xms256m"` (`mem_limit: 768m`) and PostgreSQL to `384m` (~1.15 GB combined). On the 8 GB Ryzen 3 3250U Linux laptop, stream at `--rate 25` to `--rate 50` and avoid launching optional Kafka UI/Grafana containers; on the 16 GB MacBook Air M5, `--rate 200+` runs effortlessly.',
     autograde: {
       kind: 'python',
       id: 'prj-kafka-realtime-check',
@@ -480,7 +480,7 @@ Call \`consumer.commit(asynchronous=False)\` **strictly after** \`conn.commit()\
 {"event_id":"e08","vehicle_id":"VAN-02","event_ts":"2026-11-10T10:08:00Z","speed_kph":85.0,"coolant_c":87.0}
 `,
       },
-      prompt: `Implement \`process_telemetry_stream(jsonl_path, window_seconds=300, allowed_lateness_seconds=60)\` in Python (stdlib only) to mirror your Kafka 4.0 stateful stream processor.
+      prompt: `Implement \`process_telemetry_stream(jsonl_path, window_seconds=300, allowed_lateness_seconds=60)\` in Python (stdlib only) to mirror your Kafka 4.x stateful stream processor.
 
 Read raw JSON lines in stream order from \`jsonl_path\` and apply these exact streaming rules in order for each non-empty line:
 1. **Validation & DLQ:** Parse JSON and require keys \`event_id\` (non-empty str), \`vehicle_id\` (non-empty str), \`event_ts\` (valid ISO-8601 UTC timestamp), \`speed_kph\` (number in \`[0, 240]\`), and \`coolant_c\` (number in \`[-40, 160]\`). Any invalid line is appended to \`dlq\` as \`{"raw": line, "reason": "<non-empty reason>"}\` and skipped.
@@ -735,7 +735,7 @@ Your job is to engineer a **reproducible PySpark batch processing benchmark** wi
     Tuned --> Curated["Curated Parquet Lake\npartitionBy(event_date)\nZstd/Snappy 64-128 MB Files"]
     Naive & Tuned --> Audit["Equivalence & Plan Audit\nexplain('formatted') + File-Size Stats\nExact Revenue Reconciliation"]`,
     technologies: [
-      'Apache Spark 3.5 / 4.0',
+      'Apache Spark 3.5 / 4.x',
       'PySpark',
       'Apache Parquet (Snappy / Zstd)',
       'Python 3.12+',
@@ -1880,7 +1880,7 @@ Your job is to engineer a **modular Terraform-provisioned AWS Serverless Data Pi
       'Prove clean teardown (`terraform destroy`) with zero orphaned cloud resources',
     ],
     requirements: [
-      'Run **LocalStack Community** (`localstack/localstack:3.8`, `SERVICES=s3,iam,glue,sts,sqs,cloudwatch`, `mem_limit: 1024m`) via `docker-compose.yml` so the entire workflow executes at **$0** locally before touching real AWS',
+      'Run **LocalStack** (`localstack/localstack:2026.11` with a free Hobby `LOCALSTACK_AUTH_TOKEN`; check the Glue service page of docs.localstack.cloud for what your plan emulates, `SERVICES=s3,iam,glue,sts,sqs,cloudwatch`, `mem_limit: 1024m`) via `docker-compose.yml` so the entire workflow executes at **$0** locally before touching real AWS',
       'Organize Terraform cleanly into reusable modules: `infra/modules/s3_lake`, `infra/modules/iam`, `infra/modules/glue_catalog`, and `infra/modules/budget` (used when `target_env = "aws"`)',
       'Enforce S3 security baselines on every bucket: `aws_s3_bucket_public_access_block` (all 4 flags `true`), SSE-S3 / KMS encryption, versioning on raw/curated buckets, and lifecycle expiration on temp/Athena results (7 days) plus Glacier Instant Retrieval transition on raw archives (90 days)',
       'Write least-privilege IAM policies scoped strictly to specific bucket ARNs (`arn:aws:s3:::<bucket>/*`) and explicit S3 actions (`s3:GetObject`, `s3:PutObject`, `s3:ListBucket`) — zero `s3:*` or `Resource: "*"` wildcards',
@@ -1921,7 +1921,8 @@ brew install terraform awscli
 uv venv .venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
 
-# Start LocalStack (capped at 1024m RAM)
+# Start LocalStack (capped at 1024m RAM; needs the free Hobby token from app.localstack.cloud)
+export LOCALSTACK_AUTH_TOKEN=...   # your token, never commit it
 docker compose up -d
 make tf-local-apply
 make run-etl
@@ -1956,12 +1957,13 @@ make down
 `,
       'docker-compose.yml': `services:
   localstack:
-    image: localstack/localstack:3.8
+    image: localstack/localstack:2026.11   # since March 2026 LocalStack needs a free Hobby auth token
     container_name: meridian-localstack
     mem_limit: 1024m
     ports:
       - "4566:4566"
     environment:
+      LOCALSTACK_AUTH_TOKEN: \${LOCALSTACK_AUTH_TOKEN:?export your free Hobby token from app.localstack.cloud}
       SERVICES: s3,iam,glue,sts,sqs,cloudwatch
       DEBUG: 0
       AWS_DEFAULT_REGION: us-east-1
@@ -2296,7 +2298,7 @@ aws --endpoint-url=http://localhost:4566 glue get-databases
       'Run `tflint` and `checkov` (or `trivy config infra/`) inside a GitHub Actions workflow to fail PRs on any misconfigured S3 bucket or IAM wildcard',
       'Benchmark Athena Partition Projection vs. Glue Crawler costs and startup latency for 1,000 daily partitions',
     ],
-    hardware: 'LocalStack Community is scoped to `SERVICES=s3,iam,glue,sts,sqs,cloudwatch` with `mem_limit: 1024m` and `PERSISTENCE=0`, keeping RAM usage ~700–950 MB — comfortable on the 8 GB Ryzen 3 3250U Linux laptop as long as Kafka/Spark containers are stopped. Runs effortlessly on the 16 GB MacBook Air M5.',
+    hardware: 'LocalStack is scoped to `SERVICES=s3,iam,glue,sts,sqs,cloudwatch` with `mem_limit: 1024m` and `PERSISTENCE=0`, keeping RAM usage ~700–950 MB — comfortable on the 8 GB Ryzen 3 3250U Linux laptop as long as Kafka/Spark containers are stopped. Runs effortlessly on the 16 GB MacBook Air M5.',
     autograde: {
       kind: 'python',
       id: 'prj-aws-e2e-pipeline-check',
@@ -3051,9 +3053,9 @@ ORDER BY acquisition_channel;
 - **Small-File Decay:** Frequent micro-batches create thousands of 100 KB Parquet files, slowing queries by 10x
 - **Audit & GDPR Gaps:** Financial auditors require exact historical "as-of snapshot" reconstructions, while GDPR Article 17 requires provable physical erasure of deleted customer records (including expiring old snapshots!)
 
-Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by **RustFS** object storage and an **Iceberg REST Catalog** — running fast and lean on **PyIceberg + DuckDB** (< 800 MB RAM, ideal for 8 GB laptops) with an optional **PySpark** multi-engine interop track — proving **ACID snapshots, time travel & rollback, in-place schema & partition evolution, bin-pack compaction, snapshot expiration, and GDPR erasure**.`,
+Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by **RustFS** object storage and an **Apache Polaris** Iceberg REST Catalog — running fast and lean on **PyIceberg + DuckDB** (about 330 MB used, under 900 MB of container caps, ideal for 8 GB laptops) with an optional **PySpark** multi-engine interop track — proving **ACID snapshots, time travel & rollback, in-place schema & partition evolution, bin-pack compaction, snapshot expiration, and GDPR erasure**.`,
     objectives: [
-      'Deploy an S3-compatible RustFS object store and an Apache Iceberg REST Catalog cleanly via Docker Compose (plus a zero-Docker SQLite catalog fallback)',
+      'Deploy an S3-compatible RustFS object store and an Apache Polaris Iceberg REST Catalog cleanly via Docker Compose (plus a zero-Docker SQLite catalog fallback), and explain why Polaris needs two S3 endpoints (`endpoint` for your laptop, `endpointInternal` for the container network)',
       'Inspect Apache Iceberg’s 5-layer metadata tree (`catalog → metadata.json → manifest list → manifest files → Parquet data files`) directly on object storage',
       'Implement Medallion Iceberg tables (Bronze append-only → Silver idempotent upsert/merge → Gold daily balances) queried interchangeably by PyIceberg, DuckDB, and optionally PySpark',
       'Execute zero-rewrite **in-place Schema Evolution** (add column, rename via Iceberg field IDs, widen `int → long`) and **Hidden Partition Evolution** (`months(txn_ts) → days(txn_ts)`)',
@@ -3061,7 +3063,7 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
       'Implement table maintenance (**small-file bin-pack compaction**, **snapshot expiration**, and **GDPR Article 17 physical erasure** verifying zero residual PII in active or retained snapshots)',
     ],
     requirements: [
-      'Run **RustFS** (`rustfs/rustfs:1.0.7`, capped at `384m`) + bucket bootstrap (`amazon/aws-cli`) + **Iceberg REST Catalog** (`tabulario/iceberg-rest`, capped at `384m`) via `docker-compose.yml` (~768 MB combined RAM; optional Spark profile commented for 16 GB machines)',
+      'Run **RustFS** (`rustfs/rustfs:1.0.7`, capped at `384m`) + bucket bootstrap (`amazon/aws-cli`) + **Apache Polaris** as the Iceberg REST Catalog (`apache/polaris:1.9.1`, container capped at `512m`, JVM heap `-Xmx256m`) + a one-shot `polaris-init` container (`alpine/curl:8.23.0`) that creates the `warehouse` catalog and grants the `root` principal data access, all via `docker-compose.yml` (about 330 MB used and 896 MB of caps; optional Spark runs outside Compose on 16 GB machines)',
       'Provide a catalog factory (`src/lakehouse/catalog.py`) supporting both `LAKEHOUSE_MODE=rest` (RustFS + REST Catalog) and `LAKEHOUSE_MODE=sqlite` (zero-Docker local filesystem fallback for 8 GB RAM laptops)',
       'Create Iceberg namespace `ledger` with `bronze_transactions` (append-only, hidden-partitioned by `months(txn_ts)`), `silver_transactions` (deduplicated & conformed with ACID upserts/overwrites), and `gold_daily_balances` (daily account balance rollup)',
       'Demonstrate **Schema Evolution**: append Batch 1 → add nullable column `risk_flag` and rename `memo` to `txn_memo` using Iceberg schema update APIs → append Batch 2 → prove Batch 1 rows still read cleanly with `risk_flag = NULL` and zero historical file rewrites',
@@ -3070,7 +3072,7 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
       'Demonstrate **Maintenance & GDPR Erasure**: compact 10+ small micro-batch files into consolidated files, delete a specific test customer (`account_id = "ACC-GDPR-99"`), expire pre-erasure snapshots, and verify zero retained snapshots or active files contain the erased account',
     ],
     architecture: `flowchart TD
-    Cat["Iceberg REST Catalog\n(tabulario/iceberg-rest or SQLite)\nAtomic Snapshot Pointer Swap"] <--> Meta["Iceberg Metadata Tree on RustFS\nmetadata.json -> Manifest Lists\n-> Manifests (Min/Max Stats) -> Parquet"]
+    Cat["Iceberg REST Catalog\n(Apache Polaris or SQLite)\nAtomic Snapshot Pointer Swap"] <--> Meta["Iceberg Metadata Tree on RustFS\nmetadata.json -> Manifest Lists\n-> Manifests (Min/Max Stats) -> Parquet"]
     Ingest["Python / PyIceberg Writer\nACID Append + Overwrite/Merge\nSchema & Partition Evolution"] --> Cat
     Ingest --> Meta
     Meta --> Bronze["ledger.bronze_transactions\nHidden Partition: months -> days"]
@@ -3082,7 +3084,7 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
       'Apache Iceberg (v2 Table Format)',
       'PyIceberg',
       'RustFS (S3-Compatible Object Storage)',
-      'Iceberg REST Catalog',
+      'Apache Polaris (Iceberg REST Catalog)',
       'DuckDB (iceberg extension)',
       'PyArrow & Apache Parquet',
       'Apache Spark (Optional Multi-Engine Track)',
@@ -3092,15 +3094,15 @@ Your job is to engineer a **local-first Apache Iceberg v2 Lakehouse** backed by 
     starterFiles: {
       'README.md': `# HarborLedger Financial — Modern Apache Iceberg Lakehouse
 
-Local-first **Apache Iceberg v2 Lakehouse** on **RustFS + Iceberg REST Catalog** with **PyIceberg + DuckDB** (zero-JVM fast path under 800 MB RAM) and optional PySpark interop — demonstrating ACID snapshots, hidden partition evolution, schema evolution, time travel, compaction, and GDPR erasure.
+Local-first **Apache Iceberg v2 Lakehouse** on **RustFS + Apache Polaris (Iceberg REST Catalog)** with **PyIceberg + DuckDB** (Python-only client fast path; Polaris itself is a JVM service capped at 512 MB) and optional PySpark interop — demonstrating ACID snapshots, hidden partition evolution, schema evolution, time travel, compaction, and GDPR erasure.
 
 ## Setup
 
-### macOS (Apple Silicon / Intel) & Linux (Standard RustFS + REST Mode: ~768 MB RAM)
+### macOS (Apple Silicon / Intel) & Linux (Standard RustFS + Polaris Mode: ~330 MB used, 896 MB caps)
 \`\`\`bash
-# 1. Start RustFS (384m) + Iceberg REST Catalog (384m)
-docker compose up -d
-docker compose ps
+# 1. Start RustFS (384m cap) + Apache Polaris (512m cap); make up returns once the catalog exists
+make up
+docker compose ps -a
 
 # 2. Create Python venv with uv
 uv venv .venv && source .venv/bin/activate
@@ -3119,12 +3121,26 @@ LAKEHOUSE_MODE=sqlite make run-lakehouse
 
 ### RustFS Console & Inspection
 - RustFS Console: \`http://localhost:9001/rustfs/console/\` (user: \`rustfsadmin\`, pass: \`rustfsadmin\`)
-- Inspect \`s3://warehouse/ledger/bronze_transactions/metadata/\` to view real \`v*.metadata.json\`, \`snap-*.avro\` manifest lists, and Parquet data files!
+- Inspect \`s3://warehouse/ledger/bronze_transactions/metadata/\` to view real \`*.metadata.json\`, \`snap-*.avro\` manifest lists, and Parquet data files!
+
+### Polaris Catalog Facts (verified 2026-12-03 against RustFS 1.0.7)
+- Iceberg REST endpoint: \`http://localhost:8181/api/catalog\`, catalog \`warehouse\`, OAuth2 client \`root\` / \`s3cr3t\` with scope \`PRINCIPAL_ROLE:ALL\` (practice credentials only).
+- Polaris keeps its catalog **in memory** (Apache labels this backend "test only"): \`docker compose restart polaris\` forgets the catalog and every table while the files stay in RustFS (\`make up\` recreates the empty catalog). \`make down\` also drops the RustFS volume, so \`make down && make up\` is the clean reset; production Polaris uses PostgreSQL.
+- Polaris vends each table's S3 endpoint, region, path-style flag and short-lived credentials, so PyIceberg needs no \`s3.*\` keys. The catalog is created with two endpoints: \`endpoint\` = \`http://localhost:9000\` (what your laptop and the vended config use) and \`endpointInternal\` = \`http://rustfs:9000\` (what Polaris uses inside Compose).
+- DuckDB (2.0.1) reads the same tables:
+\`\`\`sql
+INSTALL httpfs; LOAD httpfs; INSTALL iceberg; LOAD iceberg;
+CREATE SECRET polaris (TYPE iceberg, CLIENT_ID 'root', CLIENT_SECRET 's3cr3t',
+  OAUTH2_SERVER_URI 'http://localhost:8181/api/catalog/v1/oauth/tokens', OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL');
+ATTACH 'warehouse' AS lake (TYPE iceberg, SECRET polaris, ENDPOINT 'http://localhost:8181/api/catalog');
+SELECT count(*) FROM lake.ledger.bronze_transactions;
+\`\`\`
 
 ## Learner TODOs
 - [ ] Inspect two consecutive \`*.metadata.json\` files in RustFS and explain how Iceberg achieves atomic snapshot isolation without renaming directories
 - [ ] Explain why renaming a column in Iceberg does NOT rewrite Parquet data files (hint: Iceberg field IDs vs. column names)
 - [ ] Explain why GDPR Article 17 erasure in Iceberg requires **both** deleting/rewriting rows AND expiring historical snapshots before the erasure timestamp
+- [ ] Explain why the Polaris catalog needs two S3 endpoints (\`endpoint\` vs \`endpointInternal\`) and what would break in PyIceberg if only \`http://rustfs:9000\` were configured
 `,
       'docker-compose.yml': `services:
   rustfs:
@@ -3166,23 +3182,53 @@ LAKEHOUSE_MODE=sqlite make run-lakehouse
       aws --endpoint-url http://rustfs:9000 s3 mb s3://warehouse
       "
 
-  iceberg-rest:
-    image: tabulario/iceberg-rest:1.6.0   # pinned; amd64 + arm64 (last published Aug 2024, fine for a local catalog)
-    container_name: harbor-iceberg-rest
-    mem_limit: 384m
+  polaris:
+    image: apache/polaris:1.9.1          # pinned; Apache Polaris, amd64 + arm64
+    container_name: harbor-polaris
+    mem_limit: 512m
     depends_on:
       rustfs-init:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:8181:8181"
+      - "127.0.0.1:8181:8181"            # Iceberg REST: http://localhost:8181/api/catalog
     environment:
-      AWS_ACCESS_KEY_ID: rustfsadmin
+      JAVA_OPTS_APPEND: "-Xmx256m"       # JVM heap cap for 8 GB laptops
+      AWS_REGION: us-east-1              # Polaris's own S3 client
+      AWS_ACCESS_KEY_ID: rustfsadmin     # Polaris's own RustFS credentials (practice only)
       AWS_SECRET_ACCESS_KEY: rustfsadmin
-      AWS_REGION: us-east-1
-      CATALOG_WAREHOUSE: s3://warehouse/
-      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
-      CATALOG_S3_ENDPOINT: http://rustfs:9000
-      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      POLARIS_BOOTSTRAP_CREDENTIALS: POLARIS,root,s3cr3t   # realm,client-id,client-secret
+      polaris.realm-context.realms: POLARIS
+      quarkus.otel.sdk.disabled: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8182/q/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  polaris-init:
+    image: alpine/curl:8.23.0            # pinned; amd64 + arm64
+    container_name: harbor-polaris-init
+    depends_on:
+      polaris:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        TOKEN=$$(curl -fsS -X POST http://polaris:8181/api/catalog/v1/oauth/tokens \\
+          -d grant_type=client_credentials -d client_id=root -d client_secret=s3cr3t \\
+          -d scope=PRINCIPAL_ROLE:ALL | sed -n 's/.*"access_token":"\\([^"]*\\)".*/\\1/p')
+        # endpoint = what clients on your laptop use; endpointInternal = what Polaris uses inside Compose
+        CODE=$$(curl -s -o /dev/null -w '%{http_code}' -X POST http://polaris:8181/api/management/v1/catalogs \\
+          -H "Authorization: Bearer $$TOKEN" -H 'Content-Type: application/json' \\
+          -d '{"catalog":{"name":"warehouse","type":"INTERNAL","properties":{"default-base-location":"s3://warehouse"},"storageConfigInfo":{"storageType":"S3","allowedLocations":["s3://warehouse"],"endpoint":"http://localhost:9000","endpointInternal":"http://rustfs:9000","pathStyleAccess":true,"region":"us-east-1"}}}')
+        [ "$$CODE" = 201 ] || [ "$$CODE" = 409 ] || { echo "create catalog failed: HTTP $$CODE"; exit 1; }
+        # root may create the catalog but cannot write tables until its role holds a data privilege
+        curl -fsS -X PUT http://polaris:8181/api/management/v1/catalogs/warehouse/catalog-roles/catalog_admin/grants \\
+          -H "Authorization: Bearer $$TOKEN" -H 'Content-Type: application/json' \\
+          -d '{"type":"catalog","privilege":"CATALOG_MANAGE_CONTENT"}'
+        echo "catalog 'warehouse' ready"
 
 volumes:
   harbor_rustfs_data:
@@ -3197,9 +3243,9 @@ version = "0.1.0"
 description = "Apache Iceberg v2 Lakehouse on RustFS with PyIceberg and DuckDB"
 requires-python = ">=3.12"
 dependencies = [
-  "pyiceberg[s3fs,pyarrow,sql-sqlite]>=0.8.1",
+  "pyiceberg[s3fs,pyarrow,sql-sqlite]>=0.11",
   "pyarrow>=17.0",
-  "duckdb>=1.1",
+  "duckdb>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -3220,6 +3266,8 @@ testpaths = ["tests"]
 
 up:
 	docker compose up -d
+	@# polaris-init is idempotent: it recreates the in-memory catalog if Polaris was restarted
+	docker start -a harbor-polaris-init
 
 down:
 	docker compose down -v
@@ -3238,7 +3286,7 @@ lint:
 `,
       'src/lakehouse/__init__.py': `"""HarborLedger Apache Iceberg Lakehouse package."""
 `,
-      'src/lakehouse/catalog.py': `"""Iceberg catalog loader supporting RustFS+REST (Docker) or zero-Docker SQLite fallback."""
+      'src/lakehouse/catalog.py': `"""Iceberg catalog loader supporting Polaris on RustFS (Docker) or a zero-Docker SQLite fallback."""
 from __future__ import annotations
 
 import os
@@ -3260,16 +3308,17 @@ def get_catalog() -> Catalog:
                 "warehouse": f"file://{wh}",
             },
         )
+    # Polaris vends the S3 endpoint, region, path-style flag and short-lived credentials for each table,
+    # so the client needs no s3.* settings. The catalog name "warehouse" is created by polaris-init.
     return load_catalog(
         "harbor_rest",
         **{
             "type": "rest",
-            "uri": os.environ.get("ICEBERG_REST_URI", "http://localhost:8181"),
-            "s3.endpoint": os.environ.get("S3_ENDPOINT", "http://localhost:9000"),
-            "s3.access-key-id": os.environ.get("S3_ACCESS_KEY", "rustfsadmin"),
-            "s3.secret-access-key": os.environ.get("S3_SECRET_KEY", "rustfsadmin"),
-            "s3.path-style-access": "true",
-            "s3.region": "us-east-1",
+            "uri": os.environ.get("ICEBERG_REST_URI", "http://localhost:8181/api/catalog"),
+            "warehouse": "warehouse",
+            "credential": os.environ.get("POLARIS_CREDENTIAL", "root:s3cr3t"),
+            "scope": "PRINCIPAL_ROLE:ALL",
+            "header.X-Iceberg-Access-Delegation": "vended-credentials",
         },
     )
 `,
@@ -3322,8 +3371,8 @@ def test_sqlite_catalog_initializes(tmp_path: Path, monkeypatch) -> None:
     },
     tasks: [
       {
-        title: 'Launch RustFS + Iceberg REST Catalog (or zero-Docker SQLite mode)',
-        md: `Run \`make up\` and confirm RustFS (\`http://localhost:9001/rustfs/console/\`) and Iceberg REST (\`http://localhost:8181/v1/config\`) respond cleanly. On an 8 GB Linux machine with low free RAM, verify \`LAKEHOUSE_MODE=sqlite make test\` works with zero containers.`,
+        title: 'Launch RustFS + Apache Polaris (or zero-Docker SQLite mode)',
+        md: `Run \`make up\` and confirm RustFS (\`http://localhost:9001/rustfs/console/\`) and the Polaris REST catalog respond cleanly: \`docker compose ps -a\` shows \`harbor-polaris\` healthy and \`harbor-polaris-init\` exited with code 0, and \`curl -s -X POST http://localhost:8181/api/catalog/v1/oauth/tokens -d grant_type=client_credentials -d client_id=root -d client_secret=s3cr3t -d scope=PRINCIPAL_ROLE:ALL\` returns an \`access_token\`. On an 8 GB Linux machine with low free RAM, verify \`LAKEHOUSE_MODE=sqlite make test\` works with zero containers.`,
       },
       {
         title: 'Create ledger.bronze_transactions with hidden monthly partitioning',
@@ -3367,14 +3416,14 @@ def test_sqlite_catalog_initializes(tmp_path: Path, monkeypatch) -> None:
       'In-browser Python autograde passes 100% of checks',
     ],
     expectedOutputs: [
-      'Running RustFS + Iceberg REST Catalog Docker Compose stack (plus zero-Docker SQLite mode)',
+      'Running RustFS + Apache Polaris Docker Compose stack (plus zero-Docker SQLite mode)',
       'Bronze, Silver, and Gold Apache Iceberg tables inspected in RustFS (`metadata.json`, manifests, Parquet)',
       'DuckDB cross-engine SQL query output matching PyIceberg totals',
       'Passing `pytest -v` and `ruff check` runs',
       'Completed `README.md` with metadata-tree walkthrough, field-ID explanation, and GDPR snapshot-expiration rationale',
     ],
     rubric: [
-      { criterion: 'RustFS + Iceberg REST Catalog stack (and SQLite fallback) boots cleanly within 800 MB RAM', points: 15 },
+      { criterion: 'RustFS + Apache Polaris stack (and SQLite fallback) boots cleanly within its 896 MB of container caps', points: 15 },
       { criterion: 'Bronze, Silver, and Gold Iceberg tables implement ACID writes and multi-engine DuckDB read parity', points: 20 },
       { criterion: 'In-place Schema Evolution (add + rename) and Partition Evolution (months -> days) verified with zero historical rewrite', points: 20 },
       { criterion: 'Time-travel audit queries and bad-write snapshot rollback behave accurately', points: 15 },
@@ -3382,12 +3431,12 @@ def test_sqlite_catalog_initializes(tmp_path: Path, monkeypatch) -> None:
       { criterion: 'In-browser Python Iceberg metadata engine autograde and local pytest suite pass 100%', points: 15 },
     ],
     stretch: [
-      'Add an optional PySpark 3.5/4.0 job writing to the exact same Iceberg REST Catalog (`org.apache.iceberg:iceberg-spark-runtime`) and query its snapshots from DuckDB to prove true open-table multi-engine interoperability',
+      'Add an optional PySpark job writing to the exact same Polaris catalog and query its snapshots from DuckDB to prove true open-table multi-engine interoperability. Verified combination (2026-12-03): PySpark 4.1.x on Java 21 with `org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.12.0` and `org.apache.iceberg:iceberg-aws-bundle:1.12.0`, catalog `type=rest`, `uri=http://localhost:8181/api/catalog`, `warehouse=warehouse`, `credential=root:s3cr3t`, `scope=PRINCIPAL_ROLE:ALL`, `header.X-Iceberg-Access-Delegation=vended-credentials` and `token-refresh-enabled=false` (Iceberg 1.12.0 publishes no Spark 4.2 or 4.3 runtime yet)',
       'Demonstrate Iceberg **Write-Audit-Publish (WAP)** branching: write to a staged branch `audit_branch`, run quality assertions, and fast-forward `main` only on 100% pass',
       'Compare Apache Iceberg v2 **Copy-on-Write (CoW)** vs. **Merge-on-Read (MoR)** positional delete files (and v3 Deletion Vectors) on update latency vs. read amplification',
       'Implement an orphan-file detector comparing every `.parquet` path in RustFS against all file paths referenced by active manifest files',
     ],
-    hardware: 'Tuned specifically for lightweight machines: RustFS (`384m`) + Iceberg REST (`384m`) + Python PyIceberg/DuckDB run under **900 MB RAM** total — fast and responsive on the 8 GB Ryzen 3 3250U Linux laptop. For even lighter usage, `LAKEHOUSE_MODE=sqlite` runs with **zero Docker containers (~120 MB RAM)**. On the 16 GB MacBook Air M5, you can also enable the optional PySpark engine for full multi-engine testing.',
+    hardware: 'Tuned specifically for lightweight machines: RustFS (`384m` cap) + Apache Polaris (`512m` cap, about 300 MB in use) + Python PyIceberg/DuckDB stay under **900 MB RAM** of caps — fast and responsive on the 8 GB Ryzen 3 3250U Linux laptop. For even lighter usage, `LAKEHOUSE_MODE=sqlite` runs with **zero Docker containers (~120 MB RAM)**. On the 16 GB MacBook Air M5, you can also enable the optional PySpark engine for full multi-engine testing.',
     autograde: {
       kind: 'python',
       id: 'prj-lakehouse-check',
@@ -3711,7 +3760,7 @@ Your job is to architect, build, test, and document your **flagship \`production
       'Automate code quality, contract tests, dbt parse/test, and Terraform validation in GitHub Actions CI, and defend architectural trade-offs via ADRs and a 5-minute interview walkthrough',
     ],
     requirements: [
-      'Provide a modular `docker-compose.yml` with explicit **Compose profiles**: default `core` profile (`postgres:16-alpine` 384m + `rustfs` 384m <= 800 MB RAM for 8 GB laptops); optional `--profile streaming` (`apache/kafka:4.0.0` 512m); optional `--profile observability` (Marquez / Airflow 3 for 16 GB Mac)',
+      'Provide a modular `docker-compose.yml` with explicit **Compose profiles**: default `core` profile (`postgres:17-alpine` 384m + `rustfs` 384m <= 800 MB RAM for 8 GB laptops); optional `--profile streaming` (`apache/kafka:4.4.0` 512m); optional `--profile observability` (Marquez / Airflow 3 for 16 GB Mac)',
       'Define declarative data contracts (`contracts/orders_contract.yaml`, `contracts/clicks_contract.yaml`) specifying owner email, schema, PII columns, and quantitative SLO thresholds (`max_freshness_minutes`, `max_invalid_rate`, `min_row_count`)',
       'Build an idempotent ingestion + WAP validator (`src/platform/ingest.py`) that lands raw records into Bronze, quarantines contract violations into `quarantine_*` tables, and blocks Gold promotion if `CRITICAL` SLOs fail',
       'Build a **dbt-core** project (`dbt_project/`) modeling Silver deduplicated + SHA-256 PII-hashed tables, Gold daily KPI marts (`gold_daily_platform_kpis`), and a PII-masked analyst view (`vw_analyst_orders`) with schema tests (`unique`, `not_null`, `accepted_values`, `relationships`)',
@@ -3723,7 +3772,7 @@ Your job is to architect, build, test, and document your **flagship \`production
     architecture: `flowchart TD
     subgraph Ingest["1. Dual Ingestion & Contracts"]
         Batch["Batch Orders\nCSV / Postgres CDC"] --> Gate["Contract & WAP Validator\ncontracts/*.yaml\nQuarantine Bad Rows"]
-        Stream["Clickstream Events\nKafka 4.0 KRaft / Local Queue"] --> Gate
+        Stream["Clickstream Events\nKafka 4.x KRaft / Local Queue"] --> Gate
     end
 
     subgraph Storage["2. Medallion Lakehouse (Postgres + RustFS / Iceberg)"]
@@ -3741,10 +3790,10 @@ Your job is to architect, build, test, and document your **flagship \`production
     end`,
     technologies: [
       'Python 3.12+ & uv',
-      'PostgreSQL 16 & RustFS',
+      'PostgreSQL 17 & RustFS',
       'dbt-core',
       'Apache Airflow 3.x (@asset)',
-      'Apache Kafka 4.0 KRaft (Optional Profile)',
+      'Apache Kafka 4.x KRaft (Optional Profile)',
       'OpenLineage / Marquez',
       'Terraform (LocalStack-First + AWS Budget Guard)',
       'GitHub Actions CI/CD',
@@ -3765,7 +3814,7 @@ End-to-end, local-first & cloud-ready Data Engineering platform unifying batch o
 
 ### Core Lightweight Mode (8 GB Ryzen 3 Linux & Fast Local Dev — <= 800 MB RAM)
 \`\`\`bash
-# Starts ONLY Postgres 16 (384m) + RustFS (384m)
+# Starts ONLY Postgres 17 (384m) + RustFS (384m)
 docker compose up -d
 uv venv .venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
@@ -3793,7 +3842,7 @@ make run-pipeline
 `,
       'docker-compose.yml': `services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: northstar-postgres
     mem_limit: 384m
     environment:
@@ -3834,7 +3883,7 @@ make run-pipeline
       - northstar_rustfs:/data
 
   kafka:
-    image: apache/kafka:4.0.0
+    image: apache/kafka:4.4.0
     container_name: northstar-kafka
     profiles: ["streaming"]
     mem_limit: 512m
@@ -4083,8 +4132,8 @@ jobs:
   quality-gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install dependencies
@@ -4093,9 +4142,9 @@ jobs:
         run: ruff check src dags tests
       - name: Run unit & contract tests
         run: pytest -v
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: "1.9.8"
+          terraform_version: "1.17.3"
       - name: Validate Terraform IaC
         run: |
           terraform fmt -check -recursive infra/
@@ -4203,12 +4252,12 @@ def test_orders_contract_has_slo_and_pii_policy() -> None:
       { criterion: 'In-browser PostgreSQL capstone autograde and local test suite pass 100%', points: 15 },
     ],
     stretch: [
-      'Run the full `--profile streaming --profile observability` stack on a 16 GB machine with live Kafka 4.0 KRaft clickstream ingestion and live Marquez column-level lineage graphs',
+      'Run the full `--profile streaming --profile observability` stack on a 16 GB machine with live Kafka 4.x KRaft clickstream ingestion and live Marquez column-level lineage graphs',
       'Add PostgreSQL Row-Level Security (RLS) policies on `vw_analyst_orders` so regional analysts (`role_eu`, `role_us`) can only see orders from their assigned countries',
       'Add a GitHub Actions release/deploy workflow running `terraform plan` on PRs and posting the formatted cost/diff summary as a PR comment',
       'Record a tight 5-minute Loom/YouTube architectural walkthrough demoing live CI, lineage, failure recovery, and scale trade-offs and link it at the top of `README.md`',
     ],
-    hardware: 'Architected with **Docker Compose Profiles** so hardware never blocks you: on the **8 GB Ryzen 3 3250U Linux laptop**, run the default `core` profile (`postgres:16-alpine` 384m + `rustfs` 384m = **768 MB total**) paired with the lightweight Python runner (`make run-pipeline`) and JSONL OpenLineage emission — zero Airflow/Kafka/Marquez RAM bloat. On the **16 GB MacBook Air M5**, enable `--profile streaming` and optionally add Marquez/Airflow 3 containers for the full enterprise experience.',
+    hardware: 'Architected with **Docker Compose Profiles** so hardware never blocks you: on the **8 GB Ryzen 3 3250U Linux laptop**, run the default `core` profile (`postgres:17-alpine` 384m + `rustfs` 384m = **768 MB total**) paired with the lightweight Python runner (`make run-pipeline`) and JSONL OpenLineage emission — zero Airflow/Kafka/Marquez RAM bloat. On the **16 GB MacBook Air M5**, enable `--profile streaming` and optionally add Marquez/Airflow 3 containers for the full enterprise experience.',
     autograde: {
       kind: 'sql',
       id: 'prj-production-platform-check',

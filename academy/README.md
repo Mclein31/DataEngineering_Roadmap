@@ -20,22 +20,18 @@ A local-first, interactive learning web app for the **Data Engineering Master Ro
 
 ## Quick Start
 
-From the `academy/` directory:
+Daily study, from the repository root:
 
 ```bash
 cd academy
-npm install
-npm run dev
-```
-
-Open the local URL printed by Vite (typically `http://localhost:5173`).
-
-To test the production bundle and offline service worker locally:
-
-```bash
-npm run build
+npm install        # first time only
+npm run build      # again after the app or lessons change
 npm run preview
 ```
+
+Open **`http://127.0.0.1:4173`** and always use that exact address. Progress is stored per address (browser + host + port), and Chromium only lets an IP address keep its storage protected, never a bare `localhost` (see [Storage protection](./docs/SETUP.md)). The preview server is pinned to that address and port and stops with an error instead of moving to another port.
+
+For working on the app itself, `npm run dev` serves a hot-reloading copy at `http://localhost:5173` (no offline mode, separate progress).
 
 ---
 
@@ -60,7 +56,7 @@ nvm install --lts
 nvm use --lts
 ```
 
-Verify `node -v` prints `v20.x` or newer, then run `npm install && npm run dev` inside `academy/`.
+Verify `node -v` prints `v20.x` or newer, then run `npm install && npm run build && npm run preview` inside `academy/` and open `http://127.0.0.1:4173`.
 
 ### Linux (Debian / Ubuntu — Ryzen 3 3250U, 8 GB)
 
@@ -79,7 +75,7 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 ```
 
-Verify `node -v` is `v20+`, then run `npm install && npm run dev` (or `npm run build && npm run preview` for lower idle memory usage than the Vite dev server).
+Verify `node -v` is `v20+`, then run `npm install && npm run build && npm run preview` and open `http://127.0.0.1:4173` (the production preview also uses less memory than the Vite dev server).
 
 ---
 
@@ -93,7 +89,7 @@ Verify `node -v` is `v20+`, then run `npm install && npm run dev` (or `npm run b
 ## Progress Storage & Syncing Between Machines
 
 - **Where progress lives**: All learner state (lesson completion, quiz attempts, exercise best scores and code drafts, project submissions, notes, bookmarks, spaced-repetition review cards, study log, XP, and settings) is stored locally in **IndexedDB** via `idb-keyval` (scoped per origin and browser profile).
-- **Eviction protection**: `src/pwa/register.ts` exports `requestPersistentStorage()` (`navigator.storage.persist()`) and `storageEstimate()` (`navigator.storage.estimate()`) so the browser preserves your IndexedDB progress under storage pressure.
+- **Eviction protection**: Profile → Settings → **Storage protection** (`src/pwa/StoragePanel.tsx`, rules in `src/pwa/persistence.ts`) shows whether the browser marked this site's storage persistent (`navigator.storage.persisted()`), gives browser-specific steps when it did not, an **Ask the browser again** button (`persist()`), and **Export progress now**. Chromium never grants it at `http://localhost`; serve with `npm run preview -- --host 127.0.0.1`, open `http://127.0.0.1:4173`, and see [docs/SETUP.md §11](docs/SETUP.md) for the checked rules (Chromium, Firefox, Safari's 7-day cap). `src/pwa/register.ts` also exports `storageEstimate()` (`navigator.storage.estimate()`).
 - **Moving progress between Mac and Linux**:
   1. **Sync file (Chromium)**: Connect a sync file (for example `academy-progress.json`) saved inside a folder you already sync between machines—such as this Git repository, **Syncthing**, **iCloud Drive**, or **Dropbox**. When you sync, `src/state/sync.ts` reads the file, validates every field through `sanitizeSnapshot()`, merges records per item by `updatedAt` (preserving monotonic completions, earliest `solvedAt`, highest `bestScore`, and max daily `studyLog` values so repeated syncs never double-count), and writes the merged snapshot back.
   2. **Export / Import JSON (any browser)**: Export a snapshot file from your profile/settings view, copy it via your synced folder or USB/AirDrop, and import it on the second machine. The same per-record merge rules apply.
@@ -119,7 +115,7 @@ The runtime caches above fill up only as you use things, so Python and diagrams 
 
 1. **It computes the file list; nothing is hand-listed.** The app files (chunks, workers, WASM, fonts) are found by crawling the running page's entry script and styles. The Python packages are whatever the curriculum declares (`exercise.packages`) or imports, mapped through the pinned `pyodide-lock.json` the way Pyodide's `loadPackagesFromImports` does, plus their dependencies. The Mermaid 11.4.1 module is crawled for its chunks.
 2. **It shows the size before it starts**: files and download size per group, the packages, and the free browser storage from `navigator.storage.estimate()`. The browser stores compressed downloads uncompressed, so the Python files take more disk than they download; the panel shows an upper bound first and the exact figure afterwards. On the 2026-12-03 build: 157 files, about 59 MB to download, about 205–211 MB stored (the curriculum uses `pandas`, `numpy`, `duckdb`, `polars` and `pydantic`).
-3. **It downloads with real progress** (files done of total, MB done of total, up to four files at once, three attempts per file). Files that still fail are listed with a **Retry** button; files already stored are skipped, so a retry or a stopped download resumes. It then asks for `navigator.storage.persist()` (after the estimate check) so the browser is less likely to clear the files.
+3. **It downloads with real progress** (files done of total, MB done of total, up to four files at once, three attempts per file). Files that still fail are listed with a **Retry** button; files already stored are skipped, so a retry or a stopped download resumes. It then asks for `navigator.storage.persist()` (after the estimate check); whether the browser said yes is shown in Storage protection.
 4. **"Ready offline (X MB, checked <date>)" is read from Cache Storage every time**, not from a flag: the saved manifest (`de-academy-offline-v1`) is compared with the cache keys. If files are missing the panel says *incomplete* (**Repair**); if the app was rebuilt since, *out of date* (**Update**).
 5. **Remove offline files** deletes the Python, diagram, app-file and manifest caches (progress and settings are not touched). The next visit needs a connection.
 

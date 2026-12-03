@@ -101,8 +101,8 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -118,7 +118,7 @@ Things to notice:
 
 - **\`services\`** starts a real Postgres container next to the job; your tests hit a real database, not a mock.
 - **\`secrets.*\`** are encrypted repository variables, injected as environment variables and masked in logs. Fork PRs do not receive them.
-- **Pin versions** (\`actions/checkout@v6\`, \`postgres:17-alpine\`) so a surprise upstream change cannot break your pipeline.
+- **Pin versions** (\`actions/checkout@v7\`, \`postgres:17-alpine\`) so a surprise upstream change cannot break your pipeline.
 - **\`timeout-minutes\`** stops a hung job from burning your free minutes.
 - Jobs run in parallel unless one declares \`needs: [other_job]\`.
 - Free GitHub accounts include a monthly quota of Actions minutes for private repositories and unlimited for public ones, so CI practice costs nothing.
@@ -172,12 +172,12 @@ The code should be **identical** in every environment; only the **configuration*
                     lint: {
                       'runs-on': 'ubuntu-latest',
                       'timeout-minutes': 10,
-                      steps: [{ uses: 'actions/checkout@v6' }, { run: 'ruff check .' }],
+                      steps: [{ uses: 'actions/checkout@v7' }, { run: 'ruff check .' }],
                     },
                     test: {
                       'runs-on': 'ubuntu-latest',
                       needs: ['lint'],
-                      steps: [{ uses: 'actions/checkout@v6' }, { run: 'pytest -q' }],
+                      steps: [{ uses: 'actions/checkout@v7' }, { run: 'pytest -q' }],
                     },
                   },
                 },
@@ -535,7 +535,7 @@ Terraform compares your files with **state**, its record of what it created. Loc
 \`\`\`bash
 # macOS (Apple Silicon): brew install terraform   (or: brew install opentofu)
 # Ubuntu/Debian: use the HashiCorp apt repository, or install OpenTofu from its docs
-docker run -d --name localstack -p 4566:4566 -e SERVICES=s3 -e LOCALSTACK_AUTH_TOKEN="$LOCALSTACK_AUTH_TOKEN" localstack/localstack
+docker run -d --name localstack -p 4566:4566 -e SERVICES=s3 -e LOCALSTACK_AUTH_TOKEN="$LOCALSTACK_AUTH_TOKEN" localstack/localstack:2026.11
 terraform init && terraform apply -auto-approve
 docker exec localstack awslocal s3 ls 2>/dev/null || true
 terraform destroy -auto-approve && docker rm -f localstack   # teardown
@@ -787,7 +787,7 @@ Combine the two halves of this module: on every pull request a workflow runs \`t
     {
       kind: 'mcq',
       id: 'p7-m5-quiz-q5',
-      prompt: 'Why pin actions like \`actions/checkout@v6\` instead of \`@main\`?',
+      prompt: 'Why pin actions like \`actions/checkout@v7\` instead of \`@main\`?',
       options: [
         'It makes the job faster',
         'A moving branch can change or be compromised and then runs with access to your secrets',

@@ -7,6 +7,20 @@ last_updated: 2026-12-03
 
 # 📜 Data Engineering Roadmap — Changelog
 
+## [2.2.0] - 2026-12-03 — Academy second follow-up round (`academy/`)
+Closed the open list left by 2.1.0. The Obsidian vault is unchanged by owner decision.
+### Added
+- **Phase 5 Catalyst / Tungsten walkthrough** built from real Spark 4.3.0 `explain("formatted")` output (pushdown, pruning, exchanges, partial/final aggregates, broadcast vs sort-merge join, whole-stage codegen, AQE), plus a graded exercise that parses a plan. P5 `estimatedHours` 40 → 55 (arithmetic in `AUDIT_P5_P8.md`).
+- **Storage protection panel** (Profile → Settings; `src/pwa/StoragePanel.tsx`, `persistence.ts`): shows the real `navigator.storage.persisted()` answer, browser-specific steps, "Ask the browser again" and "Export progress now". Observed in headed Chrome: `http://localhost` is never granted persistence; `http://127.0.0.1` is granted after site engagement. The preview server is now pinned to `127.0.0.1:4173` (`vite.config.ts`, `strictPort`), and the README and SETUP use that address.
+- **`academy/research/FACTS_2026-12.md`**: version baseline (product, current version, source, what the academy says, action) for the 2027-06-01 review.
+### Changed
+- **Iceberg REST catalog: Apache Polaris 1.9.1** replaces `tabulario/iceberg-rest:1.6.0` (unmaintained since 2024) and `apache/iceberg-rest-fixture` (a test fixture) in the P8 lesson and the lakehouse project. Tested with RustFS 1.0.7 from PyIceberg 0.11.1, DuckDB 2.0.1 and PySpark 4.1 (`STORAGE_STATUS.md` section 6).
+- **Version sweep**: Kafka images to `apache/kafka:4.4.0` (4.0 is end of life), Debezium `3.7.1.Final`, Postgres project images to `17-alpine`, LocalStack `2026.11` (auth token required), Terraform 1.17.3, GitHub Actions unified (checkout@v7, setup-python@v7, setup-uv@v10.4.2, configure-aws-credentials@v6, setup-terraform@v4), dbt v1/v2 status rewritten (v2.0 GA 2026-09-14), Polars 2.2 and DuckDB 2.0 named for local installs.
+- **Credentials**: 49 (LFS169 retired, its page redirects to "Course Inactive"); EDB renamed; eight URLs fixed or moved. `research/CREDENTIALS.md` synced.
+- **Browser tests run without internet**: Pyodide and Mermaid are served from local files, every other outside request is blocked and fails the test, and exercises are found by id (`e2e/registry.ts`). 12 tests.
+### Verified (2026-12-03)
+`npx tsc -b` clean; vitest 21 files, 313 tests; `validate:content` 351 ok, 0 failed, 3 skipped (host lacks pydantic, polars, duckdb); `validate:pyodide` 152 of 152; `test:e2e` 12 of 12 with no outside requests. The new storage panel and the Phase 5 timeline diagram were checked in a browser.
+
 ## [2.1.0] - 2026-12-03 — Academy follow-up round (`academy/`)
 Worked through the open items in `TODO.md` ("Academy: open items"); committed 2026-12-03. The vault is unchanged. The 2.0.0 counts below are superseded by these.
 ### Added

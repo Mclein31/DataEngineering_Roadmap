@@ -108,6 +108,40 @@ export async function requestPersistentStorage(): Promise<boolean> {
 }
 
 /**
+ * `navigator.storage.persisted()` as a tri-state: true / false, or null when the browser cannot say
+ * (no Storage API, insecure context, or the call threw).
+ */
+export async function readPersisted(): Promise<boolean | null> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persisted) return null;
+  try {
+    return await navigator.storage.persisted();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ask the browser for persistent storage right now, even if an earlier ask was refused, and report the real
+ * state afterwards. Unlike `requestPersistentStorage` it never short-circuits and it surfaces errors, so the
+ * UI can show the browser's actual answer. Call it from a click: Firefox only shows its prompt for a user gesture.
+ */
+export async function askForPersistence(): Promise<{ granted: boolean; persisted: boolean | null; error?: string }> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) {
+    return { granted: false, persisted: await readPersisted(), error: 'this browser has no navigator.storage.persist()' };
+  }
+  try {
+    const granted = await navigator.storage.persist();
+    const persisted = await readPersisted();
+    return { granted: granted && persisted !== false, persisted };
+  } catch (e) {
+    return { granted: false, persisted: await readPersisted(), error: e instanceof Error ? e.message : 'the request failed' };
+  }
+}
+
+/** Fired on `window` after anything may have changed the persisted() answer, so open panels re-read it. */
+export const STORAGE_CHANGED_EVENT = 'academy:storage-changed';
+
+/**
  * Can this page save files for offline use? Needs the production build (the worker is only registered there),
  * a secure context (HTTPS or localhost) and Cache Storage.
  */

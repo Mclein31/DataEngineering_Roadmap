@@ -1,9 +1,12 @@
-import { expect, test } from '@playwright/test';
-import { challengeUrl, editorOf, expectPassed, setEditor } from './helpers';
+import { expect, test } from './fixtures';
+import { challengeUrl, editorOf, escapeRegExp, expectPassed, setEditor } from './helpers';
+import { exerciseById } from './registry';
 
-// Pyodide (CPython 3.12) is loaded from the jsDelivr CDN: these tests need a network connection.
+// Pyodide (CPython 3.12) is requested from the jsDelivr CDN by the app; fixtures.ts answers those requests from local
+// files (node_modules/pyodide and .pyodide-cache), so these tests do not need a network connection.
+// The exercise is found by id; its title comes from the content registry, so renaming it cannot break a test.
 const ID = 'p9-ex-py-heap-top-k';
-const TITLE = 'Python Drill 3: Top-K Heavy Hitters Using heapq';
+const TITLE = exerciseById(ID, 'python').title;
 const SOLUTION = `import heapq
 from collections import Counter
 
@@ -17,7 +20,7 @@ def top_k_skus(sku_stream, k: int) -> list[tuple[str, int]]:
 test.describe('Python engine (Pyodide in a Web Worker)', () => {
   test('runs an exercise on Pyodide and grades it', async ({ page }) => {
     await page.goto(challengeUrl(ID));
-    const editor = editorOf(page, new RegExp(`^Python editor for ${TITLE}`));
+    const editor = editorOf(page, new RegExp(`^Python editor for ${escapeRegExp(TITLE)}`));
     await setEditor(editor, `${SOLUTION}\nprint("top2:", top_k_skus(["a", "b", "a", "c", "a", "b"], 2))\n`);
     await page.getByRole('button', { name: /^Run$/ }).click();
     await expect(page.getByText("top2: [('a', 3), ('b', 2)]")).toBeVisible({ timeout: 120_000 });
@@ -37,7 +40,7 @@ test.describe('Python engine (Pyodide in a Web Worker)', () => {
 
   test('an infinite loop is stopped by the timeout and the next run works', async ({ page }) => {
     await page.goto(challengeUrl(ID));
-    const editor = editorOf(page, new RegExp(`^Python editor for ${TITLE}`));
+    const editor = editorOf(page, new RegExp(`^Python editor for ${escapeRegExp(TITLE)}`));
     // Warm up Pyodide first so the 10 s budget measures the loop, not the download.
     await setEditor(editor, 'print("warm")');
     await page.getByRole('button', { name: /^Run$/ }).click();

@@ -3,7 +3,7 @@ import type { Credential } from './types';
 /**
  * Verified Data Engineering Credentials Directory.
  *
- * All entries, statuses, and prices were verified on official issuer pages on 2026-12-02.
+ * All entries, statuses, and prices were verified on official issuer pages on 2026-12-02; links and status re-checked 2026-12-03 (LFS169 removed: retired by the Linux Foundation).
  * Retired, superseded, or unverifiable credentials are excluded (see academy/research/CREDENTIALS.md).
  *
  * Levels:
@@ -17,7 +17,7 @@ import type { Credential } from './types';
  */
 export const credentials: Credential[] = [
   /* ================================================================== */
-  /* LEVEL 1 — FREE CREDENTIALS (25)                                     */
+  /* LEVEL 1 — FREE CREDENTIALS (24)                                     */
   /* ================================================================== */
   {
     id: 'linux-lfs101-intro-to-linux',
@@ -39,27 +39,6 @@ export const credentials: Credential[] = [
       'Nearly every production data pipeline, Docker container, Spark worker, and cloud VM runs on Linux; LFS101 gives beginners a verifiable baseline without paying for an exam.',
     url: 'https://training.linuxfoundation.org/training/introduction-to-linux/',
     relatedPhases: [1],
-  },
-  {
-    id: 'linux-lfs169-intro-to-gitops',
-    name: 'Introduction to GitOps (LFS169)',
-    issuer: 'The Linux Foundation (CNCF & CDF)',
-    level: 1,
-    type: 'skill-badge',
-    cost: 'Free (Credly digital badge on completion)',
-    costVerifiedOn: '2026-12-02',
-    free: true,
-    prepHours: 15,
-    prerequisites: ['Basic Git workflows (branching, commits, pull requests)', 'Familiarity with containers or CI/CD'],
-    outcomes: [
-      'Apply declarative, versioned GitOps principles to infrastructure and pipeline delivery',
-      'Understand automated pull-based reconciliation loops using tools such as Argo CD and Flux',
-      'Design reproducible rollouts and rollback workflows backed by Git history',
-    ],
-    relevance:
-      'Modern data platforms deploy Airflow DAGs, dbt models, and Terraform state through Git-driven CI/CD; LFS169 bridges Git fundamentals into declarative platform operations.',
-    url: 'https://training.linuxfoundation.org/training/introduction-to-gitops/',
-    relatedPhases: [1, 7],
   },
   {
     id: 'cisco-networking-basics',
@@ -433,7 +412,7 @@ export const credentials: Credential[] = [
     ],
     relevance:
       'Provides safe, sandboxed AWS Console hands-on practice with zero risk of accidental cloud charges while verifying core AWS competency.',
-    url: 'https://aws.amazon.com/training/digital/aws-cloud-quest/',
+    url: 'https://aws.amazon.com/training/digital/immersive-learning/',
     relatedPhases: [6],
   },
   {
@@ -517,7 +496,7 @@ export const credentials: Credential[] = [
     ],
     relevance:
       'Active hands-on Microsoft Fabric streaming credential that maps directly to real-time domains tested in the DP-700 Fabric Data Engineer exam—at zero cost.',
-    url: 'https://learn.microsoft.com/en-us/credentials/applied-skills/implement-real-time-intelligence-solution-microsoft-fabric',
+    url: 'https://learn.microsoft.com/en-us/credentials/applied-skills/implement-a-real-time-intelligence-solution-with-microsoft-fabric',
     relatedPhases: [5, 6, 8],
   },
   {
@@ -603,7 +582,7 @@ export const credentials: Credential[] = [
     ],
     relevance:
       'Validates day-one engineering collaboration and repository governance skills—especially helpful for junior data engineers demonstrating software-engineering rigor.',
-    url: 'https://learn.microsoft.com/en-us/certifications/github-foundations/',
+    url: 'https://learn.microsoft.com/en-us/credentials/certifications/github-foundations',
     relatedPhases: [1, 7],
   },
   {
@@ -624,7 +603,7 @@ export const credentials: Credential[] = [
     ],
     relevance:
       'A structured, affordable guided curriculum for learners who want additional graded labs across SQL, Airflow, Kafka, and Spark; best finished quickly in 2–3 months to limit subscription spend.',
-    url: 'https://www.coursera.org/professional-certificates/ibm-data-engineering',
+    url: 'https://www.coursera.org/professional-certificates/ibm-data-engineer',
     relatedPhases: [2, 3, 4, 5, 7],
   },
   {
@@ -645,7 +624,7 @@ export const credentials: Credential[] = [
     ],
     relevance:
       'Co-designed with AWS and taught by Joe Reis (co-author of Fundamentals of Data Engineering); closely mirrors this Academy’s modern architectural philosophy.',
-    url: 'https://www.coursera.org/professional-certificates/deeplearning-ai-data-engineering',
+    url: 'https://www.coursera.org/professional-certificates/data-engineering',
     relatedPhases: [4, 6, 7, 8],
   },
   {
@@ -917,7 +896,7 @@ export const credentials: Credential[] = [
     ],
     relevance:
       'Current active blueprint (COF-C03, replacing COF-C02 retired in May 2026); the gold-standard vendor credential for Snowflake-backed modern data stack teams.',
-    url: 'https://www.snowflake.com/en/resources/certifications/',
+    url: 'https://learn.snowflake.com/en/certifications/snowpro-core-c03',
     relatedPhases: [4, 6, 8, 9],
   },
   {
@@ -1019,7 +998,7 @@ export const credentials: Credential[] = [
     ],
     relevance:
       'Data platform teams increasingly run Airflow, Spark-on-K8s, and Trino on Kubernetes; KCNA validates cloud-native literacy without the USD 445 CKA/CKAD price tag.',
-    url: 'https://training.linuxfoundation.org/certification/kubernetes-cloud-native-associate-kcna/',
+    url: 'https://training.linuxfoundation.org/certification/kubernetes-cloud-native-associate/',
     relatedPhases: [6, 7],
   },
   {
@@ -1044,7 +1023,7 @@ export const credentials: Credential[] = [
   },
   {
     id: 'edb-postgresql-associate',
-    name: 'EDB PostgreSQL Associate Certification',
+    name: 'EDB Essentials for PostgreSQL Certification',
     issuer: 'EnterpriseDB (EDB)',
     level: 3,
     type: 'professional-certification',
@@ -1058,8 +1037,8 @@ export const credentials: Credential[] = [
       'Maintain and troubleshoot production PostgreSQL servers with an industry-recognized Credly badge',
     ],
     relevance:
-      'Since the PostgreSQL community itself offers no official certification, EDB’s Associate credential is the primary vendor validation for PostgreSQL internals covered in Phase 3.',
-    url: 'https://www.enterprisedb.com/postgresql-certification',
+      'Since the PostgreSQL community itself offers no official certification, EDB’s Essentials for PostgreSQL credential is the primary vendor validation for PostgreSQL internals covered in Phase 3.',
+    url: 'https://www.enterprisedb.com/training/certification-exams',
     relatedPhases: [3, 8],
   },
 ];

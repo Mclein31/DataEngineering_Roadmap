@@ -9,7 +9,7 @@ export const m2ApacheSparkPyspark: Module = {
   id: 'p5-m2-apache-spark-pyspark',
   title: 'Apache Spark & PySpark',
   summary:
-    'Master distributed batch processing with Apache Spark 4.0 and PySpark: cluster architecture, lazy DAG execution, DataFrames and Spark SQL, Catalyst and AQE, shuffles, joins, skew salting, unified memory tuning, the Spark UI, and lightweight local setup.',
+    'Master distributed batch processing with Apache Spark 4.x (4.3 is current as of December 2026) and PySpark: cluster architecture, lazy DAG execution, DataFrames and Spark SQL, Catalyst and AQE, shuffles, joins, skew salting, unified memory tuning, the Spark UI, and lightweight local setup.',
   objectives: [
     'Explain how the Spark Driver, Cluster Manager, Executors, and Spark Connect collaborate to execute jobs, stages, and tasks',
     'Set up and run local PySpark safely on an 8 GB laptop (macOS Apple Silicon or Linux) using local[2], Java 17, or Docker',
@@ -28,7 +28,7 @@ export const m2ApacheSparkPyspark: Module = {
       minutes: 60,
       tier: 'local',
       objectives: [
-        'Explain the roles of Driver, Cluster Manager, Executors, and Spark Connect in Spark 4.0',
+        'Explain the roles of Driver, Cluster Manager, Executors, and Spark Connect in Spark 4.x',
         'Trace how a DataFrame pipeline compiles into jobs, stages, and tasks via lazy evaluation',
         'Classify DataFrame operations as narrow transformations, wide transformations, or actions',
         'Install and configure PySpark locally on macOS (Apple Silicon) and Ubuntu/Debian Linux within an 8 GB RAM budget, or run it via Docker',
@@ -57,9 +57,9 @@ Every Spark application — whether on a 100-node Kubernetes cluster or your lap
 2. **Cluster Manager:** Allocates CPU cores and RAM containers across the cluster. Production teams run Spark on **Kubernetes**, **YARN**, **Standalone**, or managed serverless offerings (AWS EMR Serverless, Databricks, GCP Dataproc Serverless). On your laptop, \`local[2]\` runs both Driver and a single in-process executor with 2 worker threads inside one JVM.
 3. **Executors:** Long-lived JVM worker processes launched on worker nodes. Each executor has **task slots** (typically 1 slot per allocated CPU core), an **Execution** memory pool (shuffles, joins, sorts), and a **Storage** memory pool (cached DataFrames and broadcast tables).
 
-### Spark Connect (Spark 4.0 thin-client architecture)
+### Spark Connect (the Spark 4.x thin-client architecture)
 
-Historically, PySpark tightly coupled your Python process to the JVM Driver via Py4J sockets: if your laptop wanted to talk to a cluster, you had to match exact Java, Scala, and Spark versions locally. **Spark Connect** (introduced in 3.4 and first-class in **Spark 4.0**) decouples the client from the Driver over **gRPC + Protocol Buffers + Apache Arrow**. Your laptop runs a tiny pure-Python \`pyspark-connect\` client with **zero local JVM**, sending unresolved logical plans to a remote Spark driver while keeping native \`pytest\`, \`ruff\`, and IDE debugging intact.
+Historically, PySpark tightly coupled your Python process to the JVM Driver via Py4J sockets: if your laptop wanted to talk to a cluster, you had to match exact Java, Scala, and Spark versions locally. **Spark Connect** (introduced in 3.4 and first-class in **Spark 4.0**) decouples the client from the Driver over **gRPC + Protocol Buffers + Apache Arrow**. Your laptop runs a tiny pure-Python client (the \`pyspark-client\` package named in the Spark docs) with **zero local JVM**, sending unresolved logical plans to a remote Spark driver while keeping native \`pytest\`, \`ruff\`, and IDE debugging intact.
 
 \`\`\`mermaid
 flowchart TD
@@ -181,7 +181,7 @@ pip install pyspark pyarrow
 
 ### Option B — Docker alternative (zero host Java installation)
 
-If you prefer not to install Java on your host OS, run the official Apache Spark container with a hard memory cap (\`--memory=2g\`) and mount your scripts folder:
+If you prefer not to install Java on your host OS, run the official Apache Spark container with a hard memory cap (\`--memory=2g\`) and mount your scripts folder. The image is large (about 2 GB on disk for the arm64 4.3.0 build), so on a small disk prefer Option A and delete the image when you are done:
 
 \`\`\`bash
 # Works identically on macOS (Apple Silicon pulls arm64) and Linux:
@@ -190,13 +190,13 @@ docker run --rm -it \\
   --memory="2g" --cpus="2" \\
   -p 4040:4040 \\
   -v "\$(pwd):/work" -w /work \\
-  apache/spark:latest \\
+  apache/spark:4.3.0-python3 \\
   /opt/spark/bin/pyspark --master "local[2]" \\
   --conf spark.driver.memory=1g \\
   --conf spark.sql.shuffle.partitions=8
 
 # Teardown: exit PySpark (Ctrl-D); --rm deletes the container automatically.
-# Free image disk space later if needed: docker image rm apache/spark:latest
+# Free image disk space later if needed: docker image rm apache/spark:4.3.0-python3
 \`\`\`
 
 ### Verified 8 GB-safe starter script
@@ -230,7 +230,7 @@ spark.stop()  # always stop to release JVM RAM and port 4040
           type: 'callout',
           tone: 'warning',
           title: 'Java version compatibility with Spark',
-          md: md`Spark 3.5 supports Java 8/11/17; **Spark 4.0 requires Java 17 or 21** (Java 8 and 11 were dropped). If \`java -version\` shows Java 23 or Java 11 and PySpark throws \`UnsupportedClassVersionError\` or \`getSubject is not supported\`, point \`JAVA_HOME\` explicitly to **OpenJDK 17**.`,
+          md: md`Spark 3.5 supports Java 8/11/17; **Spark 4.x dropped Java 8 and 11**, and the current docs (4.3) list **Java 17, 21 and 25** (Java 25 before 25.0.3 is deprecated as of 4.2). If \`java -version\` shows Java 11 or an unsupported newer JDK and PySpark throws \`UnsupportedClassVersionError\` or \`getSubject is not supported\`, point \`JAVA_HOME\` explicitly to **OpenJDK 17** (the version these lessons install). The 4.3 docs also require **Python 3.11 or newer** for PySpark.`,
         },
         {
           type: 'quiz',
@@ -249,7 +249,7 @@ spark.stop()  # always stop to release JVM RAM and port 4040
               kind: 'fill',
               id: 'p5-q-spark-connect-protocol',
               prompt:
-                'In Spark 4.0, ___ decouples thin Python clients from the remote Spark Driver using gRPC and Protocol Buffers, removing the need for a local JVM.',
+                'In Spark 4.x, ___ decouples thin Python clients from the remote Spark Driver using gRPC and Protocol Buffers, removing the need for a local JVM.',
               answers: [['spark connect', 'sparkconnect']],
               explanation:
                 'Spark Connect serializes unresolved DataFrame plans over gRPC to a remote Spark Driver so lightweight clients need no local Java runtime.',
@@ -399,7 +399,7 @@ At Kestrel Goods, engineers prototype transformations locally against a 1% Parqu
         'Leaving `spark.sql.shuffle.partitions` at 200 on local dev runs, turning a 2-second test into 30 seconds of scheduling overhead',
         'Calling `.collect()` or `.toPandas()` on a multi-gigabyte DataFrame and crashing the Driver with OutOfMemoryError',
         'Forgetting `spark.stop()` in scripts or notebooks, leaving orphaned Java processes holding gigabytes of RAM',
-        'Installing Java 8 or Java 23 when Spark 4.0 expects Java 17 or 21',
+        'Installing Java 8 or 11 (dropped in Spark 4.0) or an unsupported newer JDK instead of Java 17, 21 or 25',
         'Assuming `broadcastJoin` causes a full shuffle of the large table — it is a narrow map-side join on the large side',
       ],
       troubleshooting: [
@@ -426,13 +426,15 @@ At Kestrel Goods, engineers prototype transformations locally against a 1% Parqu
       title: 'PySpark DataFrames, Spark SQL, Parquet I/O, and Catalyst',
       summary:
         'Write high-speed PySpark DataFrames and Spark SQL with explicit schemas, columnar Parquet reads and writes, Catalyst query plan inspection, and Arrow-backed Pandas UDFs.',
-      minutes: 55,
+      minutes: 90,
       tier: 'local',
       objectives: [
         'Enforce explicit StructType schemas on reads to eliminate double scans and silent schema drift',
         'Read and write Parquet files cleanly using partition pruning and avoiding the small-files problem',
         'Write equivalent transformations in PySpark DataFrame API and Spark SQL, understanding why Catalyst executes both identically',
-        'Read the four Catalyst optimization stages in df.explain("formatted")',
+        'Read the four Catalyst optimization stages and trace a real query through explain("extended") and explain("formatted")',
+        'Find column pruning, partition pruning and predicate pushdown in a Parquet scan node (ReadSchema, PartitionFilters, PushedFilters)',
+        'Identify Exchange, HashAggregate partial/final, BroadcastHashJoin vs SortMergeJoin, whole-stage codegen markers and AdaptiveSparkPlan isFinalPlan in a physical plan, and explain what AQE changed after execution',
         'Avoid row-by-row Python UDFs in favor of native functions or Apache Arrow-backed Pandas UDFs',
       ],
       blocks: [
@@ -509,62 +511,954 @@ flowchart LR
   A -- "2. Logical Opt<br/>(Pushdown / Pruning)" --> O["Optimized<br/>Logical Plan"]
   O -- "3. Physical Plan<br/>(Join / Cost)" --> P["Selected<br/>Physical Plan"]
   P -- "4. Tungsten<br/>WholeStageCodegen" --> B["Compiled<br/>JVM Bytecode"]
-\`\`\`
+\`\`\``,
+        },
+        {
+          type: 'text',
+          md: md`## Worked walkthrough: one query, read from real Spark output
 
-### Reading a formatted plan (annotated Kestrel Goods example)
+Everything in this walkthrough is **real output from Apache Spark 4.3.0**, the release on spark.apache.org on 2026-12-03. It was produced with the official \`apache/spark:4.3.0-python3\` Docker image (Java 21), \`local[2]\` and \`spark.sql.shuffle.partitions=8\`. The plans are quoted verbatim; where a very long line is cut, the text says so. Node names and tags drift between Spark versions, so learn the *method* of reading a plan, not the exact strings.
 
-Suppose Kestrel Goods computes delivered revenue per product category using either the DataFrame API or Spark SQL:
+The data is a small synthetic slice of Kestrel Goods, written as Parquet:
+
+- **\`orders\`**: 60,000 rows, 7 columns (\`order_id\`, \`customer_id\`, \`status\`, \`amount\`, \`shipping_note\`, \`top_sku\`, \`order_date\`), written with \`partitionBy("order_date")\` into **90 daily folders** (2026-09-01 to 2026-11-29), 1.5 MB in total.
+- **\`customers\`**: 2,000 rows, 4 columns (\`customer_id\`, \`name\`, \`country\`, \`segment\`), one 19 KB file.
+
+The question: *delivered revenue and order count per customer country, for orders since 1 November.*
 
 \`\`\`python
-# Style A — PySpark DataFrame API
-rev_df = (
-    orders_df.filter(F.col("status") == "delivered")
-    .join(items_df, "order_id")
-    .join(products_df.filter(F.col("category").isNotNull()), "product_id")
-    .groupBy("category")
-    .agg(F.round(F.sum(F.col("quantity") * F.col("unit_price") * (1 - F.col("discount"))), 2).alias("net_revenue"))
-)
+from pyspark.sql import functions as F
 
-# Style B — Identical Spark SQL (compiles to the exact same Catalyst plan!)
-orders_df.createOrReplaceTempView("orders")
-items_df.createOrReplaceTempView("order_items")
-products_df.createOrReplaceTempView("products")
-rev_sql = spark.sql("""
-    SELECT p.category,
-           ROUND(SUM(oi.quantity * oi.unit_price * (1 - oi.discount)), 2) AS net_revenue
-    FROM orders o
-    JOIN order_items oi ON oi.order_id = o.order_id
-    JOIN products p     ON p.product_id = oi.product_id
-    WHERE o.status = 'delivered' AND p.category IS NOT NULL
-    GROUP BY p.category
-""")
+o = spark.read.parquet("/tmp/shop/orders")
+c = spark.read.parquet("/tmp/shop/customers")
+
+q = (
+    o.filter((F.col("status") == "delivered") & (F.col("order_date") >= "2026-11-01"))
+     .join(c, "customer_id")
+     .groupBy("country")
+     .agg(F.sum("amount").alias("revenue"), F.count("*").alias("orders"))
+)
 \`\`\`
 
-Calling \`rev_df.explain("formatted")\` prints the physical plan bottom-up (read from the leaves upward):
+To rebuild the same tables yourself (any Spark 4.x session; the exact row counts below match this generator on \`local[2]\`):
+
+\`\`\`python
+countries = ["DE", "FR", "GB", "ES", "IT", "NL", "PL", "SE"]
+segments = ["retail", "wholesale", "vip"]
+statuses = ["delivered", "delivered", "delivered", "shipped", "cancelled", "returned"]
+pick = lambda values, idx: F.element_at(F.array(*[F.lit(v) for v in values]), idx.cast("int"))
+
+customers = spark.range(1, 2001).select(
+    F.col("id").cast("int").alias("customer_id"),
+    F.concat(F.lit("Customer "), F.col("id")).alias("name"),
+    pick(countries, F.col("id") % 8 + 1).alias("country"),
+    pick(segments, F.col("id") % 3 + 1).alias("segment"),
+)
+customers.coalesce(1).write.mode("overwrite").parquet("/tmp/shop/customers")
+
+orders = spark.range(1, 60001).select(
+    F.col("id").cast("int").alias("order_id"),
+    (F.floor(F.rand(1) * 2000) + 1).cast("int").alias("customer_id"),
+    pick(statuses, F.floor(F.rand(2) * 6) + 1).alias("status"),
+    F.date_add(F.lit("2026-09-01").cast("date"), F.floor(F.rand(3) * 90).cast("int")).alias("order_date"),
+    F.round(F.lit(5) + F.rand(4) * 295, 2).alias("amount"),
+    F.concat(F.lit("gift note "), F.col("id")).alias("shipping_note"),
+    F.concat(F.lit("SKU-"), (F.floor(F.rand(5) * 900) + 100).cast("int")).alias("top_sku"),
+)
+orders.repartition("order_date").write.mode("overwrite").partitionBy("order_date").parquet("/tmp/shop/orders")
+\`\`\`
+
+The same logic in Spark SQL (\`o.createOrReplaceTempView("orders")\` and so on) produces an identical plan, because both front-ends build the same Catalyst tree.
+
+### Step 1: the logical plans (\`q.explain(mode="extended")\`)
+
+\`explain(mode="extended")\` prints four plans: Parsed, Analyzed, Optimized (all *logical*: what to compute, not how) and Physical. Here are the first and third, verbatim:
+
+\`\`\`text
+== Parsed Logical Plan ==
+'Aggregate ['country], ['country, 'sum('amount) AS revenue#26, 'count(*) AS orders#27]
++- Project [customer_id#14, order_id#13, status#15, amount#16, shipping_note#17, top_sku#18, order_date#19, name#21, country#22, segment#23]
+   +- Join Inner, (customer_id#14 = customer_id#20)
+      :- Filter ((status#15 = delivered) AND (order_date#19 >= cast(2026-11-01 as date)))
+      :  +- Relation [order_id#13,customer_id#14,status#15,amount#16,shipping_note#17,top_sku#18,order_date#19] parquet
+      +- Relation [customer_id#20,name#21,country#22,segment#23] parquet
+\`\`\`
+
+\`\`\`text
+== Optimized Logical Plan ==
+Aggregate [country#22], [country#22, sum(amount#16) AS revenue#26, count(1) AS orders#27L]
++- Project [amount#16, country#22]
+   +- Join Inner, (customer_id#14 = customer_id#20)
+      :- Project [customer_id#14, amount#16]
+      :  +- Filter (((isnotnull(status#15) AND isnotnull(order_date#19)) AND ((status#15 = delivered) AND (order_date#19 >= 2026-11-01))) AND isnotnull(customer_id#14))
+      :     +- Relation [order_id#13,customer_id#14,status#15,amount#16,shipping_note#17,top_sku#18,order_date#19] parquet
+      +- Project [customer_id#20, country#22]
+         +- Filter isnotnull(customer_id#20)
+            +- Relation [customer_id#20,name#21,country#22,segment#23] parquet
+\`\`\`
+
+How to read them:
+
+- **The \`#14\`-style numbers are attribute ids.** One id is one column, wherever it appears. \`customer_id#14\` (from \`orders\`) and \`customer_id#20\` (from \`customers\`) are two different columns; the join condition ties them together. In the Parsed plan \`'country\` still has a leading quote: the name is *unresolved*. The Analyzed plan (not shown) is the same tree with every name resolved against the catalog and typed (\`country: string, revenue: double, orders: bigint\`). A typo in a column name fails here, before any task runs.
+- **Column pruning.** \`Relation\` lists all 7 \`orders\` columns, but in the Optimized plan the first thing above it is \`Project [customer_id#14, amount#16]\`: \`order_id\`, \`shipping_note\` and \`top_sku\` are never needed, and \`name\` and \`segment\` are dropped on the \`customers\` side. The Parsed plan's \`Project\` with 10 columns is what \`join(c, "customer_id")\` adds; Catalyst replaced it with \`Project [amount#16, country#22]\`.
+- **Filters stay glued to the source.** I wrote the filter before the join, and it sits directly on the \`orders\` \`Relation\`. Had I written it after the join, Catalyst would move it here (the "predicate pushdown" from the earlier quiz).
+- **Inferred filters.** The Optimized plan contains \`isnotnull(customer_id#14)\`, \`isnotnull(status#15)\` and \`isnotnull(order_date#19)\` that you never wrote. An inner join on \`=\` and a comparison like \`status = 'delivered'\` can never be true for NULL, so Catalyst adds the NULL checks.
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p5-q-plan-inferred-isnotnull',
+              prompt:
+                md`The Optimized Logical Plan contains \`isnotnull(customer_id#14)\` on the \`orders\` side, but the code never wrote that condition. Where did it come from?`,
+              options: [
+                md`Catalyst inferred it: an inner join on \`customer_id = customer_id\` can never match a NULL key, so NULL rows can be dropped before the join`,
+                md`Parquet adds a NOT NULL filter to every column automatically`,
+                md`Adaptive Query Execution inserted it at runtime after measuring the data`,
+                md`It is a bug: Spark rewrote the query and may return different results`,
+              ],
+              answer: 0,
+              explanation:
+                md`The optimizer derives extra constraints from the predicates you did write. For an inner equi-join, rows with a NULL key cannot match, so removing them early is safe and shrinks the data entering the join. Parquet does not add filters, AQE only acts on the physical plan between stages, and the rewrite is result-preserving by design.`,
+              tags: ['spark-catalyst', 'spark-explain'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`### Step 2: the physical plan before the job runs (\`q.explain("formatted")\`)
+
+\`explain("formatted")\` splits the physical plan into an **outline** (the tree) and **node details** (the numbered blocks below it). Read the tree from the **leaves up**: the deepest nodes run first, and the number in brackets is the key into the details.
 
 \`\`\`text
 == Physical Plan ==
-AdaptiveSparkPlan isFinalPlan=false
-+- HashAggregate(keys=[category], functions=[sum(partial_sum)])         <-- Final agg AFTER shuffle
-   +- Exchange hashpartitioning(category, 8)                            <-- Network shuffle (Stage boundary!)
-      +- HashAggregate(keys=[category], functions=[partial_sum(...)])   <-- Map-side combiner BEFORE shuffle
-         +- BroadcastHashJoin [product_id], [product_id], Inner         <-- Zero shuffle! products broadcast
-            :- SortMergeJoin [order_id], [order_id], Inner              <-- Both large tables shuffled on order_id
-            :  :- Scan parquet orders [order_id, status]                <-- Column pruning: only 2 cols read!
-            :  :    PushedFilters: [IsNotNull(status), EqualTo(status, delivered)]
-            :  +- Scan parquet order_items [order_id, product_id, quantity, unit_price, discount]
-            +- BroadcastExchange HashedRelationBroadcastMode(product_id)
-               +- Scan parquet products [product_id, category]
-                    PushedFilters: [IsNotNull(category)]
+AdaptiveSparkPlan (12)
++- HashAggregate (11)
+   +- Exchange (10)
+      +- HashAggregate (9)
+         +- Project (8)
+            +- BroadcastHashJoin Inner BuildRight (7)
+               :- Project (3)
+               :  +- Filter (2)
+               :     +- Scan parquet  (1)
+               +- BroadcastExchange (6)
+                  +- Filter (5)
+                     +- Scan parquet  (4)
 \`\`\`
 
-Read four critical diagnostics straight off that plan in ten seconds:
-- **\`PushedFilters\`** inside \`Scan parquet\` proves Catalyst pushed \`status = 'delivered'\` down to Parquet row-group statistics so cancelled/pending rows never even decompress!
-- **\`ReadSchema\` / column list** proves column pruning skipped 20+ unused columns (customer notes, shipping address, timestamps).
-- **\`BroadcastHashJoin\`** on \`products\` avoided shuffling the huge \`order_items\` table a second time.
-- **\`HashAggregate (partial)\` → \`Exchange\` → \`HashAggregate (final)\`** proves Spark automatically inserted a MapReduce combiner so each executor ships only 7 category subtotals across the network instead of millions of raw line items!
+Two scans (leaves \`(1)\` and \`(4)\`), the small side wrapped in a \`BroadcastExchange\`, a \`BroadcastHashJoin\`, then aggregation in two halves around one \`Exchange\`. The details of the \`orders\` scan are where the Parquet savings show up:
 
-### Temporary views vs catalog tables
+\`\`\`text
+(1) Scan parquet 
+Output [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/orders]
+PartitionFilters: [isnotnull(order_date#19), (order_date#19 >= 2026-11-01)]
+PushedFilters: [IsNotNull(status), EqualTo(status,delivered), IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,status:string,amount:double>
+\`\`\`
+
+Four lines tell the whole I/O story:
+
+| Line | What it proves in this plan |
+|---|---|
+| \`ReadSchema: struct<customer_id:int,status:string,amount:double>\` | **Column pruning.** Parquet stores each column separately, so only 3 of the 7 columns are read from disk. \`Output [4]\` has one more column, \`order_date\`, which is not read from the files at all: it comes from the folder name. |
+| \`PartitionFilters: [isnotnull(order_date#19), (order_date#19 >= 2026-11-01)]\` | **Partition pruning.** Spark lists the 90 date folders and opens only the 29 that match. This is the cheapest saving there is: files that are never opened. |
+| \`PushedFilters: [IsNotNull(status), EqualTo(status,delivered), IsNotNull(customer_id)]\` | **Predicate pushdown.** These conditions are *handed to the Parquet reader*, which compares them with each row group's min/max statistics and can skip a whole group. |
+| \`Batched: true\` | The vectorized Parquet reader returns column batches; \`ColumnarToRow\` (visible later) converts them for the row-based operators above. |
+
+\`PushedFilters\` is an offer, not a measurement. Spark still keeps \`(2) Filter\` above the scan, and it re-checks every row it receives. In *this* data \`status\` is random inside every file, so every row group contains some \`delivered\` rows and the reader skips nothing. Pushdown pays when the filtered column is clustered or sorted in the files (for example, a table written sorted by \`status\`); the plan alone cannot tell you how many row groups were skipped, the **Spark UI SQL tab** shows the real row counts.
+
+The numbers behind the plan, measured on this data: 19,436 of the 60,000 rows live in the 29 surviving folders, and 9,761 of those are \`delivered\`. So after pruning and filtering, about **16%** of the table reaches the join.
+
+The rest of the tree, node by node:
+
+| Node | What it does |
+|---|---|
+| \`Filter (2)\`, \`Project (3)\` | Re-check \`status = 'delivered'\` and keep two columns (\`customer_id\`, \`amount\`). |
+| \`BroadcastExchange (6)\` + \`BroadcastHashJoin Inner BuildRight (7)\` | \`customers\` (19 KB, far below the 10 MB default of \`spark.sql.autoBroadcastJoinThreshold\`) is copied to every executor as a hash table (**BuildRight**: the right side is the build side). Each \`orders\` row probes it in place, so **\`orders\` is never shuffled for the join**. |
+| \`HashAggregate (9)\` with \`partial_sum\`, \`partial_count\` | Map-side combine: each task pre-aggregates its own rows by \`country\`. |
+| \`Exchange (10)\`: \`hashpartitioning(country#22, 8)\` | **The only shuffle.** Rows are routed by the hash of \`country\` into 8 partitions (8 is \`spark.sql.shuffle.partitions\`). It is also a **stage boundary**. Only partial aggregates cross the network, a handful of rows per task instead of 9,761 order rows. |
+| \`HashAggregate (11)\` with \`sum\`, \`count\` | Final merge of the partials per country. |
+| \`AdaptiveSparkPlan (12)\`, \`isFinalPlan=false\` | The wrapper added by AQE. \`false\` means "this is the *initial* plan; nothing has run, so it may still change." |
+
+A fast review habit: **count the lines that say \`Exchange\`** (not \`BroadcastExchange\`). Each is a shuffle, and shuffles dominate the cost of a Spark job.
+
+For \`customers\` the same readout is shorter, because there is nothing to prune by folder:
+
+\`\`\`text
+(4) Scan parquet 
+Output [2]: [customer_id#20, country#22]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/customers]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,country:string>
+\`\`\``,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'truefalse',
+              id: 'p5-q-plan-pushdown-meaning',
+              prompt:
+                md`A teammate says: "\`PushedFilters\` lists \`EqualTo(status,delivered)\` and there is still a \`Filter\` node right above the scan, so the pushdown failed." Is the teammate right?`,
+              answer: false,
+              explanation:
+                md`No. \`PushedFilters\` means the predicate was offered to the Parquet reader for row-group skipping; Spark deliberately keeps a \`Filter\` above the scan to re-check the rows the reader returns, because pushdown is best-effort. The real warning sign is the opposite one: a predicate you wrote that is *missing* from \`PushedFilters\` (and \`PartitionFilters\`), which usually means something opaque such as a Python UDF is in the way.`,
+              tags: ['spark-catalyst', 'spark-explain', 'spark-parquet'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`### Step 3: after the job runs: the final plan, Tungsten markers and what AQE changed
+
+Plans from \`explain\` are only *initial* until a query has executed. Run the action on the same DataFrame object, then explain it again:
+
+\`\`\`python
+q.collect()                # run it
+q.explain("formatted")     # now isFinalPlan=true and the plan has two sections
+\`\`\`
+
+Spark prints a **Final Plan** (what actually ran) and, below it, the **Initial Plan** (what you saw in step 2). The final tree:
+
+\`\`\`text
+== Physical Plan ==
+AdaptiveSparkPlan (27)
++- == Final Plan ==
+   ResultQueryStage (17)
+   +- * HashAggregate (16)
+      +- AQEShuffleRead (15), coalesced
+         +- ShuffleQueryStage (14), Statistics(sizeInBytes=640.0 B, rowCount=16)
+            +- Exchange (13)
+               +- * HashAggregate (12)
+                  +- * Project (11)
+                     +- * BroadcastHashJoin Inner BuildRight (10)
+                        :- * Project (4)
+                        :  +- * Filter (3)
+                        :     +- * ColumnarToRow (2)
+                        :        +- Scan parquet  (1)
+                        +- BroadcastQueryStage (9), Statistics(sizeInBytes=32.0 MiB, rowCount=2.00E+3)
+                           +- BroadcastExchange (8)
+                              +- * Filter (7)
+                                 +- * ColumnarToRow (6)
+                                    +- Scan parquet  (5)
++- == Initial Plan ==
+   HashAggregate (26)
+   +- Exchange (25)
+      +- HashAggregate (24)
+         +- Project (23)
+            +- BroadcastHashJoin Inner BuildRight (22)
+               :- Project (19)
+               :  +- Filter (18)
+               :     +- Scan parquet  (1)
+               +- BroadcastExchange (21)
+                  +- Filter (20)
+                     +- Scan parquet  (5)
+\`\`\`
+
+Three new things appear.
+
+**1. The \`*\` markers are Tungsten's whole-stage code generation.** Operators with a \`*\` (and, in the node details, \`[codegen id : n]\`) are fused by \`WholeStageCodegen\` into **one generated Java method per stage**, instead of a chain of separate operator objects passing rows through virtual calls. The classic \`explain()\` text shows the same grouping as a number, \`*(n)\`:
+
+\`\`\`text
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   ResultQueryStage 2
+   +- *(3) HashAggregate(keys=[country#22], functions=[sum(amount#16), count(1)])
+      +- AQEShuffleRead coalesced
+         +- ShuffleQueryStage 1
+            +- Exchange hashpartitioning(country#22, 8), ENSURE_REQUIREMENTS, [plan_id=207]
+               +- *(2) HashAggregate(keys=[country#22], functions=[partial_sum(amount#16), partial_count(1)])
+                  +- *(2) Project [amount#16, country#22]
+                     +- *(2) BroadcastHashJoin [customer_id#14], [customer_id#20], Inner, BuildRight, false, false
+                        :- *(2) Project [customer_id#14, amount#16]
+                        :  +- *(2) Filter ((isnotnull(status#15) AND (status#15 = delivered)) AND isnotnull(customer_id#14))
+                        :     +- *(2) ColumnarToRow
+\`\`\`
+
+(The \`FileScan parquet\` line under the last \`ColumnarToRow\` is a 500-character line, already shown in step 2, so it is cut here.) So the orders pipeline, \`ColumnarToRow\`, \`Filter\`, \`Project\`, \`BroadcastHashJoin\`, \`Project\` and the partial \`HashAggregate\`, is *one* loop, \`*(2)\`, over each batch. The broadcast side is its own unit \`*(1)\`, and the final merge is \`*(3)\`. Every \`Exchange\` ends a unit, because rows must be written to shuffle files there. Not starred: \`Scan parquet\` itself, \`AQEShuffleRead\` and the query stages. The pre-run plan in step 2 has no \`*\` and no \`[codegen id : n]\` at all: code generation only appears once a stage is prepared for execution. That is the other half of Tungsten: besides codegen, it keeps rows in a compact binary format instead of JVM objects, so the fused loop works on raw bytes with little garbage-collection pressure.
+
+**2. Query stages with real statistics.** AQE cuts the plan at every \`Exchange\`, runs that part first, and *measures* it. \`ShuffleQueryStage (14), Statistics(sizeInBytes=640.0 B, rowCount=16)\` is the measured output of the partial aggregation: 16 rows and 640 bytes were all that crossed the network. With the planned 8 shuffle partitions holding 640 bytes in total, there is nothing worth keeping apart, so the next node is \`AQEShuffleRead (15), coalesced\`: AQE merged the partitions into fewer, bigger reads (the target is \`spark.sql.adaptive.advisoryPartitionSizeInBytes\`, 64 MB by default). On a real 500 GB job the same mechanism removes thousands of tiny tasks; here it just removes the pointless ones.
+
+**3. The \`sizeInBytes=32.0 MiB\` on \`BroadcastQueryStage (9)\` is not the size of \`customers\`.** The 2,000 customer rows measure 62.5 KiB in the shuffle statistics of the next example, and the Parquet file is 19 KB. Treat that statistic as an internal estimate and read its \`rowCount\` instead.
+
+AQE can also change a **join strategy** after seeing real sizes. Take away the planner's ability to choose a broadcast join in advance (\`spark.sql.autoBroadcastJoinThreshold\` set to \`-1\`) while leaving the adaptive threshold at 10 MB (\`spark.sql.adaptive.autoBroadcastJoinThreshold\`, which defaults to the static value), then run and explain again:
+
+\`\`\`python
+spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "-1")
+spark.conf.set("spark.sql.adaptive.autoBroadcastJoinThreshold", "10485760")
+q2 = (
+    o.filter((F.col("status") == "delivered") & (F.col("order_date") >= "2026-11-01"))
+     .join(c, "customer_id")
+     .groupBy("country")
+     .agg(F.sum("amount").alias("revenue"), F.count("*").alias("orders"))
+)
+q2.collect()
+q2.explain("formatted")
+\`\`\`
+
+\`\`\`text
+== Physical Plan ==
+AdaptiveSparkPlan (36)
++- == Final Plan ==
+   ResultQueryStage (23)
+   +- * HashAggregate (22)
+      +- AQEShuffleRead (21), coalesced
+         +- ShuffleQueryStage (20), Statistics(sizeInBytes=320.0 B, rowCount=8)
+            +- Exchange (19)
+               +- * HashAggregate (18)
+                  +- * Project (17)
+                     +- * BroadcastHashJoin Inner BuildRight (16)
+                        :- AQEShuffleRead (7), local
+                        :  +- ShuffleQueryStage (6), Statistics(sizeInBytes=228.8 KiB, rowCount=9.76E+3)
+                        :     +- Exchange (5)
+                        :        +- * Project (4)
+                        :           +- * Filter (3)
+                        :              +- * ColumnarToRow (2)
+                        :                 +- Scan parquet  (1)
+                        +- BroadcastQueryStage (15), Statistics(sizeInBytes=32.0 MiB, rowCount=2.00E+3)
+                           +- BroadcastExchange (14)
+                              +- AQEShuffleRead (13), local
+                                 +- ShuffleQueryStage (12), Statistics(sizeInBytes=62.5 KiB, rowCount=2.00E+3)
+                                    +- Exchange (11)
+                                       +- * Filter (10)
+                                          +- * ColumnarToRow (9)
+                                             +- Scan parquet  (8)
++- == Initial Plan ==
+   HashAggregate (35)
+   +- Exchange (34)
+      +- HashAggregate (33)
+         +- Project (32)
+            +- SortMergeJoin Inner (31)
+               :- Sort (27)
+               :  +- Exchange (26)
+               :     +- Project (25)
+               :        +- Filter (24)
+               :           +- Scan parquet  (1)
+               +- Sort (30)
+                  +- Exchange (29)
+                     +- Filter (28)
+                        +- Scan parquet  (8)
+\`\`\`
+
+Read the two halves against each other. The **Initial Plan** (bottom) chose \`SortMergeJoin\`, with a \`Sort\` and an \`Exchange\` on both sides. After the two shuffle stages ran, AQE saw about 9,760 rows (228.8 KiB) and 2,000 rows (62.5 KiB), decided the small side qualified, and the **Final Plan** (top) runs a \`BroadcastHashJoin\`, with \`AQEShuffleRead ... local\` so the already-written shuffle files are read locally instead of over the network. The docs say candidly why this is a second choice: the shuffles \`Exchange (5)\` and \`Exchange (11)\` had *already happened*. Planning the broadcast up front (step 2) saves them entirely.
+
+\`\`\`mermaid
+flowchart LR
+  I["Initial plan<br/>isFinalPlan=false"] --> S["Run the stages<br/>below an Exchange"]
+  S --> M["Measure real<br/>shuffle statistics"]
+  M --> R["Re-optimize the<br/>remaining plan"]
+  R -->|"more Exchanges left"| S
+  R -->|"none left"| F["Final plan<br/>isFinalPlan=true"]
+\`\`\`
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'mcq',
+              id: 'p5-q-plan-aqe-final',
+              prompt:
+                md`\`q.explain("formatted")\` printed \`AdaptiveSparkPlan\` with \`isFinalPlan=false\` and no \`[codegen id : n]\` tags. A colleague runs \`q.collect()\` and prints the plan again. What do they see?`,
+              options: [
+                md`Exactly the same plan: \`explain\` never changes`,
+                md`A **Final Plan** and an **Initial Plan** section with \`isFinalPlan=true\`, \`*\` markers or \`[codegen id : n]\` tags, and query stages that carry measured \`Statistics(...)\``,
+                md`A completely new plan with a different join order chosen by the Driver's cost model before any data moved`,
+                md`An error, because a DataFrame cannot be explained after an action`,
+              ],
+              answer: 1,
+              explanation:
+                md`Before execution the adaptive plan is only the initial one. Once the stages have run, AQE has replaced parts of it using real statistics and the whole-stage-codegen units exist, so the same DataFrame prints both the final and the initial plan. (Explain the *same* DataFrame object you ran the action on: a different DataFrame built from it keeps its own, unexecuted plan.)`,
+              tags: ['spark-aqe', 'spark-explain', 'spark-tungsten'],
+            },
+          ],
+        },
+        {
+          type: 'text',
+          md: md`### Step 4: three one-line changes, three different plans
+
+The fastest way to learn plan reading is to change the code and watch the plan move. All three runs below use the same data and query, on Spark 4.3.0.
+
+**A. Switch broadcasting off** (\`spark.sql.autoBroadcastJoinThreshold\` = \`-1\`). The planner can no longer pick a broadcast join:
+
+\`\`\`python
+spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "-1")
+q_a = (
+    o.filter((F.col("status") == "delivered") & (F.col("order_date") >= "2026-11-01"))
+     .join(c, "customer_id")
+     .groupBy("country")
+     .agg(F.sum("amount").alias("revenue"), F.count("*").alias("orders"))
+)
+q_a.explain("formatted")
+\`\`\`
+
+\`\`\`text
+== Physical Plan ==
+AdaptiveSparkPlan (15)
++- HashAggregate (14)
+   +- Exchange (13)
+      +- HashAggregate (12)
+         +- Project (11)
+            +- SortMergeJoin Inner (10)
+               :- Sort (5)
+               :  +- Exchange (4)
+               :     +- Project (3)
+               :        +- Filter (2)
+               :           +- Scan parquet  (1)
+               +- Sort (9)
+                  +- Exchange (8)
+                     +- Filter (7)
+                        +- Scan parquet  (6)
+\`\`\`
+
+\`SortMergeJoin\` needs both sides sorted and partitioned by the join key, so each side gets an \`Exchange\` and a \`Sort\`: **three shuffles instead of one** (two for the join, one for the aggregation), and the 9,761 order rows now cross the network. This is the plan that hurts at scale, and it is also what you get when \`customers\` has no statistics or is a view the planner cannot size.
+
+**B. Add a broadcast hint**, still with the threshold at \`-1\`:
+
+\`\`\`python
+from pyspark.sql import functions as F
+
+q3 = (
+    o.filter((F.col("status") == "delivered") & (F.col("order_date") >= "2026-11-01"))
+     .join(F.broadcast(c), "customer_id")
+     .groupBy("country")
+     .agg(F.sum("amount").alias("revenue"), F.count("*").alias("orders"))
+)
+q3.explain("formatted")
+\`\`\`
+
+The hint overrides the threshold (the docs: with a \`BROADCAST\` hint the broadcast join is preferred even when the statistics exceed \`spark.sql.autoBroadcastJoinThreshold\`), and the outline comes back **identical to step 2's tree**: one \`BroadcastHashJoin\`, one \`Exchange\`. The hint is a promise that the side fits in executor memory: never put it on a table that grows.
+
+**C. Replace a native filter with a Python UDF** (threshold back at its 10 MB default):
+
+\`\`\`python
+spark.conf.set("spark.sql.autoBroadcastJoinThreshold", "10485760")
+
+@F.udf("boolean")
+def is_delivered(s):
+    return s == "delivered"
+
+q4 = (
+    o.filter(is_delivered("status") & (F.col("order_date") >= "2026-11-01"))
+     .join(c, "customer_id")
+     .groupBy("country")
+     .agg(F.sum("amount").alias("revenue"), F.count("*").alias("orders"))
+)
+q4.explain("formatted")
+\`\`\`
+
+\`\`\`text
+== Physical Plan ==
+AdaptiveSparkPlan (14)
++- HashAggregate (13)
+   +- Exchange (12)
+      +- HashAggregate (11)
+         +- Project (10)
+            +- BroadcastHashJoin Inner BuildRight (9)
+               :- Project (5)
+               :  +- Filter (4)
+               :     +- BatchEvalPython (3)
+               :        +- Filter (2)
+               :           +- Scan parquet  (1)
+               +- BroadcastExchange (8)
+                  +- Filter (7)
+                     +- Scan parquet  (6)
+\`\`\`
+
+\`\`\`text
+(1) Scan parquet 
+Output [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/orders]
+PartitionFilters: [isnotnull(order_date#19), (order_date#19 >= 2026-11-01)]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,status:string,amount:double>
+\`\`\`
+
+\`\`\`text
+(3) BatchEvalPython
+Input [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Arguments: [is_delivered(status#15)#86], [pythonUDF0#101]
+\`\`\`
+
+Compare with step 2 line by line:
+
+- \`PushedFilters\` shrank from three entries to \`[IsNotNull(customer_id)]\`. **\`EqualTo(status,delivered)\` is gone**: Catalyst cannot look inside Python code, so it cannot turn the UDF into a Parquet condition.
+- \`PartitionFilters\` is unchanged: the date condition does not involve the UDF, so folder pruning still works. A UDF costs you *row-level* pushdown, not partition pruning.
+- A new node, \`BatchEvalPython (3)\`, sits between the scan filter and the \`Filter\` on \`pythonUDF0\`. Every row that survives the folder pruning, **19,436 of them**, is pickled (in batches), sent to a Python worker process, evaluated by calling the function once per row and sent back, just to learn whether \`status\` is \`delivered\`. In step 2 no Python was involved at all. \`ReadSchema\` is unchanged (still 3 columns), so the damage is CPU and serialization, not extra I/O.
+
+The fix is the one-liner you already know: \`F.col("status") == "delivered"\`, or a \`pandas_udf\` if the logic is truly custom. And the review rule for pull requests: **grep the plan for \`BatchEvalPython\` (or \`ArrowEvalPython\`)** before you grep the code.
+`,
+        },
+        {
+          type: 'quiz',
+          questions: [
+            {
+              kind: 'fill',
+              id: 'p5-q-plan-udf-blocks-pushdown',
+              prompt:
+                md`After a native filter \`status = 'delivered'\` is replaced by a Python UDF that returns the same answer, the scan's \`PushedFilters\` no longer contains \`EqualTo(status,delivered)\`, and a ___ node appears in the plan because Catalyst cannot see inside the UDF.`,
+              answers: [["BatchEvalPython", "ArrowEvalPython"]],
+              explanation:
+                md`A Python UDF is opaque: Catalyst can neither translate it into a Parquet source filter nor reorder it past other operators, so the plan gains a \`BatchEvalPython\` node (\`ArrowEvalPython\` for Arrow-based UDFs) that ships every surviving row to a Python worker. Partition filters on other columns still apply.`,
+              tags: ['spark-udf', 'spark-explain', 'spark-catalyst'],
+            },
+            {
+              kind: 'mcq',
+              id: 'p5-q-plan-exchange-count',
+              prompt:
+                md`Plan A (broadcast join) has one \`Exchange hashpartitioning(country#22, 8)\`. The same query with \`spark.sql.autoBroadcastJoinThreshold=-1\` has three \`Exchange\` nodes and a \`SortMergeJoin\`. Which statement about the extra two shuffles is correct?`,
+              options: [
+                md`They repartition both join inputs by \`customer_id\`, so the 9,761 filtered order rows and the customer rows are sent across the network before sorting and merging`,
+                md`They are the \`BroadcastExchange\` nodes copying \`customers\` to every executor`,
+                md`They are harmless: shuffles only matter when a Python UDF is involved`,
+                md`They only exist because \`shuffle.partitions\` is 8 and would vanish with 200`,
+              ],
+              answer: 0,
+              explanation:
+                md`A sort-merge join needs rows with the same key in the same partition and sorted, so Spark inserts an \`Exchange\` (hash partition by the join key) plus a \`Sort\` on each side. \`BroadcastExchange\` is a different node used by broadcast joins, and the number of shuffle partitions changes how many pieces each shuffle has, not how many shuffles the plan contains.`,
+              tags: ['spark-joins', 'spark-shuffle', 'spark-explain'],
+            },
+          ],
+        },
+        {
+          type: 'exercise',
+          exercise: {
+            kind: 'python',
+            id: 'p5-ex-explain-plan-reader',
+            title: 'Read Spark plans in code: pushdown, shuffles and join strategy',
+            difficulty: 'intermediate',
+            tags: ['spark-explain', 'spark-catalyst', 'spark-joins', 'python-regex'],
+            prompt: md`Pyodide has no Spark, but plans are just text. The folder \`plans/\` holds three **real** \`df.explain("formatted")\` outputs captured from Spark 4.3.0 (the walkthrough above): \`revenue_broadcast.txt\` (step 2), \`revenue_sortmerge.txt\` (broadcasting off) and \`revenue_python_udf.txt\` (a Python UDF filter).
+
+Write \`summarize_plan(text)\` that parses one plan and returns a dict with exactly these keys:
+
+- \`"join"\`: the join operator name, one of \`BroadcastHashJoin\`, \`SortMergeJoin\`, \`ShuffledHashJoin\`, \`BroadcastNestedLoopJoin\`, \`CartesianProduct\`, or \`None\` if the plan has no join.
+- \`"shuffles"\`: the number of \`Exchange\` nodes (shuffles). **Do not count \`BroadcastExchange\`.**
+- \`"python_udf"\`: \`True\` if the plan contains a \`BatchEvalPython\` or \`ArrowEvalPython\` node.
+- \`"scans"\`: a dict keyed by **table folder name** (the last path component of \`Location\`, e.g. \`"orders"\`). Each value is a dict with three lists: \`"read_columns"\` (the column names from \`ReadSchema\`, without types), \`"partition_filters"\` and \`"pushed_filters"\` (the entries of those bracketed lists; \`[]\` when the line is absent).
+
+Watch the commas: \`EqualTo(status,delivered)\` is **one** filter that contains a comma, so a plain \`.split(",")\` returns the wrong answer. A helper \`load(name)\` that returns the text of \`plans/<name>.txt\` is provided in the starter.`,
+            starter: md`import re
+
+def load(name):
+    with open(f"plans/{name}.txt") as f:
+        return f.read()
+
+def summarize_plan(text):
+    """Return {"join": str | None, "shuffles": int, "python_udf": bool, "scans": {table: {...}}}."""
+    # Your code here
+    return {}
+
+# Try it:
+# print(summarize_plan(load("revenue_broadcast")))
+`,
+            files: {
+              'plans/revenue_broadcast.txt': md`== Physical Plan ==
+AdaptiveSparkPlan (12)
++- HashAggregate (11)
+   +- Exchange (10)
+      +- HashAggregate (9)
+         +- Project (8)
+            +- BroadcastHashJoin Inner BuildRight (7)
+               :- Project (3)
+               :  +- Filter (2)
+               :     +- Scan parquet  (1)
+               +- BroadcastExchange (6)
+                  +- Filter (5)
+                     +- Scan parquet  (4)
+
+
+(1) Scan parquet 
+Output [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/orders]
+PartitionFilters: [isnotnull(order_date#19), (order_date#19 >= 2026-11-01)]
+PushedFilters: [IsNotNull(status), EqualTo(status,delivered), IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,status:string,amount:double>
+
+(2) Filter
+Input [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Condition : ((isnotnull(status#15) AND (status#15 = delivered)) AND isnotnull(customer_id#14))
+
+(3) Project
+Output [2]: [customer_id#14, amount#16]
+Input [4]: [customer_id#14, status#15, amount#16, order_date#19]
+
+(4) Scan parquet 
+Output [2]: [customer_id#20, country#22]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/customers]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,country:string>
+
+(5) Filter
+Input [2]: [customer_id#20, country#22]
+Condition : isnotnull(customer_id#20)
+
+(6) BroadcastExchange
+Input [2]: [customer_id#20, country#22]
+Arguments: HashedRelationBroadcastMode(List(cast(input[0, int, false] as bigint)),false), [plan_id=116]
+
+(7) BroadcastHashJoin
+Left keys [1]: [customer_id#14]
+Right keys [1]: [customer_id#20]
+Join type: Inner
+Join condition: None
+
+(8) Project
+Output [2]: [amount#16, country#22]
+Input [4]: [customer_id#14, amount#16, customer_id#20, country#22]
+
+(9) HashAggregate
+Input [2]: [amount#16, country#22]
+Keys [1]: [country#22]
+Functions [2]: [partial_sum(amount#16), partial_count(1)]
+Aggregate Attributes [2]: [sum#40, count#41L]
+Results [3]: [country#22, sum#42, count#43L]
+
+(10) Exchange
+Input [3]: [country#22, sum#42, count#43L]
+Arguments: hashpartitioning(country#22, 8), ENSURE_REQUIREMENTS, [plan_id=121]
+
+(11) HashAggregate
+Input [3]: [country#22, sum#42, count#43L]
+Keys [1]: [country#22]
+Functions [2]: [sum(amount#16), count(1)]
+Aggregate Attributes [2]: [sum(amount#16)#39, count(1)#38L]
+Results [3]: [country#22, sum(amount#16)#39 AS revenue#26, count(1)#38L AS orders#27L]
+
+(12) AdaptiveSparkPlan
+Output [3]: [country#22, revenue#26, orders#27L]
+Arguments: isFinalPlan=false
+`,
+              'plans/revenue_sortmerge.txt': md`== Physical Plan ==
+AdaptiveSparkPlan (15)
++- HashAggregate (14)
+   +- Exchange (13)
+      +- HashAggregate (12)
+         +- Project (11)
+            +- SortMergeJoin Inner (10)
+               :- Sort (5)
+               :  +- Exchange (4)
+               :     +- Project (3)
+               :        +- Filter (2)
+               :           +- Scan parquet  (1)
+               +- Sort (9)
+                  +- Exchange (8)
+                     +- Filter (7)
+                        +- Scan parquet  (6)
+
+
+(1) Scan parquet 
+Output [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/orders]
+PartitionFilters: [isnotnull(order_date#19), (order_date#19 >= 2026-11-01)]
+PushedFilters: [IsNotNull(status), EqualTo(status,delivered), IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,status:string,amount:double>
+
+(2) Filter
+Input [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Condition : ((isnotnull(status#15) AND (status#15 = delivered)) AND isnotnull(customer_id#14))
+
+(3) Project
+Output [2]: [customer_id#14, amount#16]
+Input [4]: [customer_id#14, status#15, amount#16, order_date#19]
+
+(4) Exchange
+Input [2]: [customer_id#14, amount#16]
+Arguments: hashpartitioning(customer_id#14, 8), ENSURE_REQUIREMENTS, [plan_id=270]
+
+(5) Sort
+Input [2]: [customer_id#14, amount#16]
+Arguments: [customer_id#14 ASC NULLS FIRST], false, 0
+
+(6) Scan parquet 
+Output [2]: [customer_id#20, country#22]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/customers]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,country:string>
+
+(7) Filter
+Input [2]: [customer_id#20, country#22]
+Condition : isnotnull(customer_id#20)
+
+(8) Exchange
+Input [2]: [customer_id#20, country#22]
+Arguments: hashpartitioning(customer_id#20, 8), ENSURE_REQUIREMENTS, [plan_id=271]
+
+(9) Sort
+Input [2]: [customer_id#20, country#22]
+Arguments: [customer_id#20 ASC NULLS FIRST], false, 0
+
+(10) SortMergeJoin
+Left keys [1]: [customer_id#14]
+Right keys [1]: [customer_id#20]
+Join type: Inner
+Join condition: None
+
+(11) Project
+Output [2]: [amount#16, country#22]
+Input [4]: [customer_id#14, amount#16, customer_id#20, country#22]
+
+(12) HashAggregate
+Input [2]: [amount#16, country#22]
+Keys [1]: [country#22]
+Functions [2]: [partial_sum(amount#16), partial_count(1)]
+Aggregate Attributes [2]: [sum#61, count#62L]
+Results [3]: [country#22, sum#63, count#64L]
+
+(13) Exchange
+Input [3]: [country#22, sum#63, count#64L]
+Arguments: hashpartitioning(country#22, 8), ENSURE_REQUIREMENTS, [plan_id=278]
+
+(14) HashAggregate
+Input [3]: [country#22, sum#63, count#64L]
+Keys [1]: [country#22]
+Functions [2]: [sum(amount#16), count(1)]
+Aggregate Attributes [2]: [sum(amount#16)#60, count(1)#59L]
+Results [3]: [country#22, sum(amount#16)#60 AS revenue#47, count(1)#59L AS orders#48L]
+
+(15) AdaptiveSparkPlan
+Output [3]: [country#22, revenue#47, orders#48L]
+Arguments: isFinalPlan=false
+`,
+              'plans/revenue_python_udf.txt': md`== Physical Plan ==
+AdaptiveSparkPlan (14)
++- HashAggregate (13)
+   +- Exchange (12)
+      +- HashAggregate (11)
+         +- Project (10)
+            +- BroadcastHashJoin Inner BuildRight (9)
+               :- Project (5)
+               :  +- Filter (4)
+               :     +- BatchEvalPython (3)
+               :        +- Filter (2)
+               :           +- Scan parquet  (1)
+               +- BroadcastExchange (8)
+                  +- Filter (7)
+                     +- Scan parquet  (6)
+
+
+(1) Scan parquet 
+Output [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/orders]
+PartitionFilters: [isnotnull(order_date#19), (order_date#19 >= 2026-11-01)]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,status:string,amount:double>
+
+(2) Filter
+Input [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Condition : isnotnull(customer_id#14)
+
+(3) BatchEvalPython
+Input [4]: [customer_id#14, status#15, amount#16, order_date#19]
+Arguments: [is_delivered(status#15)#86], [pythonUDF0#101]
+
+(4) Filter
+Input [5]: [customer_id#14, status#15, amount#16, order_date#19, pythonUDF0#101]
+Condition : pythonUDF0#101
+
+(5) Project
+Output [2]: [customer_id#14, amount#16]
+Input [5]: [customer_id#14, status#15, amount#16, order_date#19, pythonUDF0#101]
+
+(6) Scan parquet 
+Output [2]: [customer_id#20, country#22]
+Batched: true
+Location: InMemoryFileIndex [file:/tmp/shop/customers]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:int,country:string>
+
+(7) Filter
+Input [2]: [customer_id#20, country#22]
+Condition : isnotnull(customer_id#20)
+
+(8) BroadcastExchange
+Input [2]: [customer_id#20, country#22]
+Arguments: HashedRelationBroadcastMode(List(cast(input[0, int, false] as bigint)),false), [plan_id=557]
+
+(9) BroadcastHashJoin
+Left keys [1]: [customer_id#14]
+Right keys [1]: [customer_id#20]
+Join type: Inner
+Join condition: None
+
+(10) Project
+Output [2]: [amount#16, country#22]
+Input [4]: [customer_id#14, amount#16, customer_id#20, country#22]
+
+(11) HashAggregate
+Input [2]: [amount#16, country#22]
+Keys [1]: [country#22]
+Functions [2]: [partial_sum(amount#16), partial_count(1)]
+Aggregate Attributes [2]: [sum#102, count#103L]
+Results [3]: [country#22, sum#104, count#105L]
+
+(12) Exchange
+Input [3]: [country#22, sum#104, count#105L]
+Arguments: hashpartitioning(country#22, 8), ENSURE_REQUIREMENTS, [plan_id=562]
+
+(13) HashAggregate
+Input [3]: [country#22, sum#104, count#105L]
+Keys [1]: [country#22]
+Functions [2]: [sum(amount#16), count(1)]
+Aggregate Attributes [2]: [sum(amount#16)#100, count(1)#99L]
+Results [3]: [country#22, sum(amount#16)#100 AS revenue#87, count(1)#99L AS orders#88L]
+
+(14) AdaptiveSparkPlan
+Output [3]: [country#22, revenue#87, orders#88L]
+Arguments: isFinalPlan=false
+`,
+            },
+            hints: [
+              md`Start with the three easy keys using \`re.search\` / \`re.findall\` on the whole text. A shuffle is a *node detail header* that is exactly \`(10) Exchange\` (number, space, the word \`Exchange\`, end of line): use \`re.findall(r"^\(\d+\) Exchange\s*$", text, flags=re.M)\`. That pattern does not match \`(6) BroadcastExchange\`.`,
+              md`The node details are separated by blank lines. \`re.split(r"\n\s*\n", text)\` gives one block per node; keep the blocks whose first line matches \`\(\d+\) Scan parquet\`. In a block, every other line is \`Key: value\`, so \`line.partition(": ")\` splits it.`,
+              md`The table name is the last path segment inside the brackets of \`Location: InMemoryFileIndex [file:/tmp/shop/orders]\`. For the lists, strip the outer \`[\` \`]\` (or \`struct<\` \`>\`) and then split on commas that are **not inside parentheses**: write a small loop that counts \`(\` and \`)\` and only cuts at a comma when the depth is 0.`,
+              md`Column names from \`ReadSchema: struct<customer_id:int,status:string,amount:double>\`: take the text between \`struct<\` and the last \`>\`, split with the same parenthesis-aware splitter, and keep what is before the first \`:\` of each piece. The join name is the first match of \`BroadcastHashJoin|SortMergeJoin|ShuffledHashJoin|BroadcastNestedLoopJoin|CartesianProduct\` in the text; use \`None\` when nothing matches.`,
+            ],
+            solution: md`import re
+
+def load(name):
+    with open(f"plans/{name}.txt") as f:
+        return f.read()
+
+JOIN_PATTERN = r"\b(BroadcastHashJoin|SortMergeJoin|ShuffledHashJoin|BroadcastNestedLoopJoin|CartesianProduct)\b"
+
+def split_top_level(text):
+    parts, depth, current = [], 0, []
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append("".join(current).strip())
+            current = []
+        else:
+            current.append(ch)
+    last = "".join(current).strip()
+    if last:
+        parts.append(last)
+    return parts
+
+def parse_scan(block):
+    fields = {}
+    for line in block.splitlines()[1:]:
+        key, sep, value = line.partition(": ")
+        if sep:
+            fields[key.strip()] = value.strip()
+    location = fields["Location"]
+    path = location[location.index("[") + 1 : location.rindex("]")]
+    table = path.rstrip("/").split("/")[-1]
+
+    def as_list(key):
+        return split_top_level(fields.get(key, "[]")[1:-1])
+
+    schema = fields["ReadSchema"]
+    columns = [c.split(":", 1)[0] for c in split_top_level(schema[len("struct<"):-1])]
+    return table, {
+        "read_columns": columns,
+        "partition_filters": as_list("PartitionFilters"),
+        "pushed_filters": as_list("PushedFilters"),
+    }
+
+def summarize_plan(text):
+    join = re.search(JOIN_PATTERN, text)
+    scans = {}
+    for block in re.split(r"\n\s*\n", text):
+        if re.match(r"\(\d+\) Scan parquet", block):
+            table, info = parse_scan(block)
+            scans[table] = info
+    return {
+        "join": join.group(1) if join else None,
+        "shuffles": len(re.findall(r"^\(\d+\) Exchange\s*$", text, flags=re.M)),
+        "python_udf": re.search(r"\b(Batch|Arrow)EvalPython\b", text) is not None,
+        "scans": scans,
+    }
+`,
+            solutionExplanation: md`The plan is a small, regular language, and the three plans give you the review a person does by eye:
+
+- **\`revenue_broadcast\`**: \`BroadcastHashJoin\`, **1** shuffle, no Python, and the \`orders\` scan carries \`PartitionFilters\` (folder pruning) plus three \`PushedFilters\` and a 3-column \`ReadSchema\`.
+- **\`revenue_sortmerge\`**: \`SortMergeJoin\` and **3** shuffles, the same scans: only the join strategy changed.
+- **\`revenue_python_udf\`**: \`python_udf\` is \`True\`, and the \`orders\` entry is left with \`["IsNotNull(customer_id)"]\`: the \`EqualTo(status,delivered)\` filter disappeared, while \`partition_filters\` is unchanged.
+
+The comma trap is the real lesson: filter lists nest parentheses, so the splitter tracks depth instead of calling \`split(",")\`. The same function is the heart of a **plan linter** you could run in CI against the text that \`explain("formatted")\` prints (or text copied from the Spark UI) to fail a pull request when a Python UDF appears in a hot path or a table scan loses its partition filter.`,
+            tests: [
+              {
+                name: "Broadcast plan: join strategy, shuffle count and no Python UDF",
+                code: md`s = summarize_plan(load("revenue_broadcast"))
+assert s["join"] == "BroadcastHashJoin", f"join: {s['join']!r}"
+assert s["shuffles"] == 1, f"BroadcastExchange must not count as a shuffle, got {s['shuffles']}"
+assert s["python_udf"] is False, "no Python UDF in this plan"`,
+              },
+              {
+                name: "Orders scan: columns, partition filters and pushed filters (comma inside EqualTo)",
+                code: md`o = summarize_plan(load("revenue_broadcast"))["scans"]["orders"]
+assert o["read_columns"] == ["customer_id", "status", "amount"], o["read_columns"]
+assert o["partition_filters"] == ["isnotnull(order_date#19)", "(order_date#19 >= 2026-11-01)"], o["partition_filters"]
+assert o["pushed_filters"] == ["IsNotNull(status)", "EqualTo(status,delivered)", "IsNotNull(customer_id)"], o["pushed_filters"]`,
+              },
+              {
+                name: "Customers scan: no PartitionFilters line gives an empty list",
+                code: md`s = summarize_plan(load("revenue_broadcast"))["scans"]
+assert sorted(s) == ["customers", "orders"], sorted(s)
+c = s["customers"]
+assert c["read_columns"] == ["customer_id", "country"], c["read_columns"]
+assert c["partition_filters"] == [], c["partition_filters"]
+assert c["pushed_filters"] == ["IsNotNull(customer_id)"], c["pushed_filters"]`,
+              },
+              {
+                name: "Sort-merge plan: SortMergeJoin and three Exchange nodes",
+                code: md`s = summarize_plan(load("revenue_sortmerge"))
+assert s["join"] == "SortMergeJoin", s["join"]
+assert s["shuffles"] == 3, f"expected 3 shuffles, got {s['shuffles']}"
+assert s["python_udf"] is False`,
+              },
+              {
+                name: "Python-UDF plan: UDF detected and the status filter is no longer pushed",
+                code: md`s = summarize_plan(load("revenue_python_udf"))
+assert s["python_udf"] is True, "BatchEvalPython must be detected"
+o = s["scans"]["orders"]
+assert o["pushed_filters"] == ["IsNotNull(customer_id)"], o["pushed_filters"]
+assert o["partition_filters"] == ["isnotnull(order_date#19)", "(order_date#19 >= 2026-11-01)"], "partition pruning still applies"
+assert s["join"] == "BroadcastHashJoin" and s["shuffles"] == 1`,
+              },
+            ],
+          },
+        },
+        {
+          type: 'text',
+          md: md`### A plan-review checklist
+
+Open \`explain("formatted")\` (or the Spark UI SQL tab) and answer these in order. It takes about a minute and catches most preventable slowdowns before they reach a cluster.
+
+| # | Look at | Healthy | Investigate when |
+|---|---|---|---|
+| 1 | Every \`Scan\` node: \`ReadSchema\` | Only the columns the query uses | Lots of columns for a narrow query: \`select("*")\`, or a UDF taking the whole row, blocked pruning |
+| 2 | \`PartitionFilters\` | Your date or partition predicate is listed | It is \`[]\` on a partitioned table: the predicate is on another column (say \`order_ts\`), not on the partition column \`order_date\` |
+| 3 | \`PushedFilters\` | Each of your simple predicates appears | A predicate is missing: a Python UDF, or a function or cast wrapped around the column |
+| 4 | Lines that say \`Exchange\` | Few, and each one explained by a join, \`groupBy\` or \`repartition\` | More than you expect: broadcast threshold, missing statistics, redundant \`repartition\` |
+| 5 | Join node | \`BroadcastHashJoin\` for a small side | \`SortMergeJoin\` where one side is small, or \`BroadcastNestedLoopJoin\` / \`CartesianProduct\` (a join with no equality key) |
+| 6 | \`HashAggregate\` pairs | \`partial_\` below the \`Exchange\`, final above | No \`partial_\` aggregate below the \`Exchange\`: no map-side combine |
+| 7 | \`BatchEvalPython\` / \`ArrowEvalPython\` | Absent from hot paths | Present: replace with native functions |
+| 8 | \`isFinalPlan\` and \`AQEShuffleRead\` | After a run: \`true\`, with \`coalesced\` / \`skew\` / \`local\` where data is small or skewed | Always \`false\` after a run: you explained a different DataFrame object, or AQE is off |
+
+Plans show *what Spark decided*, not how long it took. Take the "who is slow" half from the **Spark UI**: the SQL tab shows the same plan with real row counts and the time spent in each operator, and the Stages tab shows task skew.
+`,
+        },
+        {
+          type: 'text',
+          md: md`### Temporary views vs catalog tables
 
 When mixing PySpark and Spark SQL, distinguish the three ways to name a table:
 - **\`df.createOrReplaceTempView("orders")\`:** Exists only inside the current \`SparkSession\` (zero disk I/O, disappears on \`spark.stop()\`).
@@ -808,8 +1702,19 @@ Production data platforms standardize on **Spark SQL or DataFrame transformation
         'Writing row-by-row `@udf` functions when built-in `pyspark.sql.functions` or `@pandas_udf` can do the job 10–50× faster',
         'Calling `.write.mode("overwrite").partitionBy("order_date")` without `partitionOverwriteMode=dynamic`, accidentally wiping EVERY historical date in the table instead of just today',
         'Partitioning Parquet output by high-cardinality columns like `customer_id`, exploding file counts',
+        'Reading a plan top-down and stopping at the first operator: execution starts at the leaves (the scans), so read from the bottom up',
+        'Treating `PushedFilters` as proof that rows were skipped. It only means the predicate was offered to the Parquet reader; check the Spark UI row counts, and look for predicates that are *missing* from `PushedFilters` and `PartitionFilters`',
+        'Putting a Python UDF in a filter or join condition and losing predicate pushdown on that column (the plan shows a `BatchEvalPython` node and a shorter `PushedFilters` list)',
       ],
       troubleshooting: [
+        {
+          problem: '`explain("formatted")` still prints `isFinalPlan=false` and no `*` / `[codegen id : n]` markers after I ran the query.',
+          fix: 'You are explaining a different DataFrame object from the one that ran. Plans are per DataFrame: `q.orderBy("country").collect()` executes a new plan and leaves `q` unexecuted. Call the action on the same object (`q.collect()`, then `q.explain("formatted")`), or open the SQL tab of the Spark UI at `http://localhost:4040`, which shows the final plan of every executed query.',
+        },
+        {
+          problem: 'My plan has different `#` ids, `plan_id` numbers or node names than the lesson, and my physical plan has no `Exchange` I expected.',
+          fix: 'Attribute ids (`#14`) and `plan_id` values change from run to run and between Spark versions, and small data can legitimately plan differently (a table under the broadcast threshold becomes a broadcast join). Compare the *shape* (scan details, join type, number of `Exchange` lines), not the numbers.',
+        },
         {
           problem: '`explain("formatted")` shows `BatchEvalPython` taking 90% of stage time.',
           fix: 'You have a standard row-by-row Python UDF. Rewrite it with native `pyspark.sql.functions` / Spark SQL, or convert it to an Arrow-backed `@pandas_udf` (ensure `pyarrow` is installed).',
@@ -823,6 +1728,9 @@ Production data platforms standardize on **Spark SQL or DataFrame transformation
         { title: 'Apache Spark — SQL, DataFrames and Datasets Guide', url: 'https://spark.apache.org/docs/latest/sql-programming-guide.html', publisher: APACHE },
         { title: 'Apache Spark — Parquet Files Data Source', url: 'https://spark.apache.org/docs/latest/sql-data-sources-parquet.html', publisher: APACHE },
         { title: 'PySpark — Apache Arrow & Pandas UDFs', url: 'https://spark.apache.org/docs/latest/api/python/tutorial/sql/arrow_pandas.html', publisher: APACHE },
+        { title: 'PySpark — DataFrame.explain (modes: simple, extended, codegen, cost, formatted)', url: 'https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.DataFrame.explain.html', publisher: APACHE },
+        { title: 'Apache Spark — SQL Performance Tuning (broadcast joins, join hints, Adaptive Query Execution)', url: 'https://spark.apache.org/docs/latest/sql-performance-tuning.html', publisher: APACHE },
+        { title: 'Apache Spark — EXPLAIN statement', url: 'https://spark.apache.org/docs/latest/sql-ref-syntax-qry-explain.html', publisher: APACHE },
         { title: 'PostgreSQL — Window Functions', url: 'https://www.postgresql.org/docs/current/tutorial-window.html', publisher: PG },
       ],
     },
@@ -994,7 +1902,7 @@ dim_exploded = (
 joined = fact_salted.join(dim_exploded, on="salted_key", how="inner").drop("salted_key", "salt")
 \`\`\`
 
-Even cleaner in production: **selective salting** — salt *only* the known hot keys (leaving normal keys untouched with suffix \`#0\`) so you do not inflate the entire dimension table by K×! And for standard Sort-Merge Joins in Spark 3.2+ / 4.0, **Adaptive Query Execution (AQE)** can even split skewed partitions automatically (Lesson 4) — though knowing manual salting remains essential for skewed \`groupBy\` aggregations (two-stage aggregation: partial aggregate by \`(key, salt)\`, then final aggregate by \`key\`) and custom joins.`,
+Even cleaner in production: **selective salting** — salt *only* the known hot keys (leaving normal keys untouched with suffix \`#0\`) so you do not inflate the entire dimension table by K×! And for standard Sort-Merge Joins in Spark 3.2+ and 4.x, **Adaptive Query Execution (AQE)** can even split skewed partitions automatically (Lesson 4) — though knowing manual salting remains essential for skewed \`groupBy\` aggregations (two-stage aggregation: partial aggregate by \`(key, salt)\`, then final aggregate by \`key\`) and custom joins.`,
         },
         {
           type: 'callout',
@@ -1219,7 +2127,7 @@ When a Spark join runs for 40 minutes instead of 3, senior engineers follow a re
 
 Traditional query optimizers plan everything *before* the job starts using table metadata — which is frequently missing or stale after complex filters. Suppose Kestrel Goods filters a 200 GB \`customers\` table down to \`country = 'Iceland'\` (only 2 MB!), then joins it to \`orders\`. Before running, Catalyst did not know how small the filtered result would be, so it planned a full **Sort-Merge Join** with 200 shuffle partitions.
 
-**Adaptive Query Execution (AQE)** — enabled by default in Spark 3.2+ and **Spark 4.0** (\`spark.sql.adaptive.enabled = true\`) — pauses at every **shuffle stage boundary**, measures the **actual** byte sizes of the shuffle partitions just produced, and re-optimizes the remaining DAG on the fly!
+**Adaptive Query Execution (AQE)** — enabled by default since Spark 3.2 and still on in **Spark 4.x** (\`spark.sql.adaptive.enabled = true\`) — pauses at every **shuffle stage boundary**, measures the **actual** byte sizes of the shuffle partitions just produced, and re-optimizes the remaining DAG on the fly!
 
 AQE performs three major optimizations automatically:
 
@@ -1264,7 +2172,7 @@ flowchart TD
 
 ### When to cache (and when NOT to)
 
-Calling \`df.cache()\` (shorthand for \`df.persist(StorageLevel.MEMORY_AND_DISK_DESER)\` on DataFrames in Spark 3+/4.0) is **lazy** — it populates memory only on the first action.
+Calling \`df.cache()\` (shorthand for \`df.persist(StorageLevel.MEMORY_AND_DISK_DESER)\` on DataFrames in Spark 3+ and 4.x) is **lazy** — it populates memory only on the first action.
 
 - ✅ **Cache when** an expensive intermediate DataFrame (after joins/aggregations) is reused **2 or more times** in the same job (e.g., writing both a summary table and a detail table, or iterative ML loops). Always call \`df.unpersist()\` once downstream actions finish!
 - ❌ **Do NOT cache** a DataFrame used only once — serialization and RAM pressure make it *slower*, and it steals memory from Execution, triggering shuffle spills!

@@ -1,7 +1,14 @@
-import { expect, test } from '@playwright/test';
-import { benchOf, cell, editorOf, expectPassed, setEditor } from './helpers';
+import { expect, test } from './fixtures';
+import { benchOf, cell, editorOf, escapeRegExp, expectPassed, setEditor } from './helpers';
+import { exerciseTitle, lessonUrl } from './registry';
 
-const LESSON = '#/learn/p3-sql-databases/p3-m2-sql-fundamentals/p3-select-where';
+// Lesson and exercises are found by id; routes and titles come from the content registry (e2e/registry.ts), so renaming
+// a lesson or an exercise cannot break a test, and a removed id fails with a message that names it.
+const LESSON = lessonUrl('p3-select-where');
+const FILTER_STATUS_IN = 'p3-ex-filter-status-in';
+const PRECEDENCE_BUG = 'p3-ex-precedence-bug';
+const PRICE_BAND = 'p3-ex-price-band-active';
+const ILIKE_TICKETS = 'p3-ex-ilike-tickets';
 const PLAYGROUND = '#/practice/sql';
 const playgroundEditor = (page: import('@playwright/test').Page) => editorOf(page, /^SQL playground editor/);
 const run = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^Run$/ }).click();
@@ -9,8 +16,8 @@ const run = (page: import('@playwright/test').Page) => page.getByRole('button', 
 test.describe('SQL engine (PGlite in a Web Worker)', () => {
   test('runs and grades a query in a lesson exercise', async ({ page }) => {
     await page.goto(LESSON);
-    const title = 'Find refund tickets in any spelling';
-    const editor = editorOf(page, new RegExp(`^SQL editor for ${title}`));
+    const title = exerciseTitle(ILIKE_TICKETS);
+    const editor = editorOf(page, new RegExp(`^SQL editor for ${escapeRegExp(title)}`));
     await editor.scrollIntoViewIfNeeded();
     // The starter (LIKE, case-sensitive) must not pass.
     const workbench = benchOf(page, title);
@@ -58,14 +65,9 @@ test.describe('SQL engine (PGlite in a Web Worker)', () => {
 
   test('opening a 4th SQL session closes the least recently used one and shows the notice', async ({ page }) => {
     await page.goto(LESSON);
-    const titles = [
-      'Orders that went wrong',
-      'Fix the precedence bug',
-      'Mid-range products that are still on sale',
-      'Find refund tickets in any spelling',
-    ];
+    const titles = [FILTER_STATUS_IN, PRECEDENCE_BUG, PRICE_BAND, ILIKE_TICKETS].map(exerciseTitle);
     const runIn = async (title: string, sql: string) => {
-      const editor = editorOf(page, new RegExp(`^SQL editor for ${title}`));
+      const editor = editorOf(page, new RegExp(`^SQL editor for ${escapeRegExp(title)}`));
       await editor.scrollIntoViewIfNeeded();
       await setEditor(editor, sql);
       const bench = benchOf(page, title);

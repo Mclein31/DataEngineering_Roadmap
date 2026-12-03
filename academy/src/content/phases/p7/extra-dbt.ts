@@ -127,7 +127,7 @@ export const dbtL2Mistakes = [
   'Changing incremental logic without a full refresh/backfill so history and new rows disagree.',
 ];
 
-/* ---------- dbt L3: packages, contracts, versions, slim CI, Fusion ---------- */
+/* ---------- dbt L3: packages, contracts, versions, slim CI, dbt v2 ---------- */
 export const dbtL3Blocks: LessonBlock[] = [
   {
     type: 'text',
@@ -217,13 +217,14 @@ flowchart LR
   {
     type: 'callout',
     tone: 'info',
-    title: 'dbt Core vs dbt Fusion (status as of late 2026)',
-    md: md`dbt Labs ships a second engine, **dbt Fusion**, a Rust rewrite with a built-in SQL parser, faster parsing and column-level lineage. Per dbt's own release pages it is still labelled **Preview/Beta** for most adapters (DuckDB is in Beta), and a dbt Core v2 line is in alpha. Everything you practise here — \`dbt-core\` 1.9–1.11 with \`dbt-duckdb\` or \`dbt-postgres\` — remains the open-source, Apache-2.0 path. Learn the concepts (refs, tests, contracts, state selection); they carry over. Check docs.getdbt.com/docs/fusion/about-fusion before choosing it for production.`,
+    title: 'dbt v1 vs dbt v2 (status as of December 2026)',
+    md: md`dbt now has two generations. **dbt v2** is a Rust rewrite with a built-in SQL parser, editor support and column-level lineage; it went generally available on 14 September 2026 and is what dbt's docs install by default (an Apache-2.0 build called *dbt OSS* exists for teams that need a fully open-source runtime). **dbt v1** is the original Python \`dbt-core\`: 1.12 (July 2026) is in active support until July 2027 and 1.11 is in critical-fixes-only support until 18 December 2026. This course's labs use \`dbt-core\` 1.x with \`dbt-duckdb\` or \`dbt-postgres\` because it installs with one \`uv pip install\`; refs, tests, contracts, incremental models and state selection work the same way in v2, so what you learn here carries over. Before you start a new project, read the version page below and the adapter page for your warehouse.`,
   },
 ];
 
 export const dbtL3Refs: Reference[] = [
   { title: 'dbt packages', url: 'https://docs.getdbt.com/docs/build/packages', publisher: 'dbt Labs' },
   { title: 'State-aware selection (state:modified, defer)', url: 'https://docs.getdbt.com/reference/node-selection/state-selection', publisher: 'dbt Labs' },
-  { title: 'dbt Fusion engine', url: 'https://docs.getdbt.com/docs/fusion/about-fusion', publisher: 'dbt Labs' },
+  { title: 'About dbt versions (v1 and v2 support dates)', url: 'https://docs.getdbt.com/docs/dbt-versions/core', publisher: 'dbt Labs' },
+  { title: 'What is dbt? (v2 engine and versions)', url: 'https://docs.getdbt.com/docs/fusion/about-fusion', publisher: 'dbt Labs' },
 ];

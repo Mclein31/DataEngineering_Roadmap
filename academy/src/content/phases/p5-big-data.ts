@@ -10,13 +10,13 @@ const phase: Phase = {
   number: 5,
   title: 'Data Processing & Big Data',
   tagline:
-    'Know when one machine is enough, scale out cleanly with Apache Spark 4.0 and PySpark, stream reliably with Kafka 4.x KRaft, and engineer fault-tolerant event-time pipelines.',
+    'Know when one machine is enough, scale out cleanly with Apache Spark 4.x (4.3 is current as of December 2026) and PySpark, stream reliably with Kafka 4.x KRaft, and engineer fault-tolerant event-time pipelines.',
   description: md`Moving from single-machine scripts to distributed clusters is one of the biggest leaps in data engineering — and one of the easiest places to over-engineer.
 
 In **Phase 5**, you build distributed systems judgment from first principles using the growing data platform at **Kestrel Goods**:
 
 1. **Why Distributed Processing Exists:** Measure memory, I/O, and CPU bottlenecks; know (with numbers!) when DuckDB and Polars on one machine beat a cluster; and master partitioning, skew, replication, quorum consistency, CAP trade-offs, stragglers, Amdahl’s law, and MapReduce.
-2. **Apache Spark & PySpark:** Run Spark 4.0 locally within an 8 GB laptop budget (macOS Apple Silicon, Linux, or Docker), trace lazy DAG stages and narrow vs wide dependencies, inspect Catalyst and Adaptive Query Execution (AQE), tune shuffles, joins, key salting, unified memory, and triage OOM/Exit 137 crashes in the Spark UI.
+2. **Apache Spark & PySpark:** Run Spark 4.x (4.3 is the current release as of December 2026) locally within an 8 GB laptop budget (macOS Apple Silicon, Linux, or Docker), trace lazy DAG stages and narrow vs wide dependencies, inspect Catalyst and Adaptive Query Execution (AQE), tune shuffles, joins, key salting, unified memory, and triage OOM/Exit 137 crashes in the Spark UI.
 3. **Apache Kafka & Event Streaming:** Understand append-only commit logs vs message queues, KRaft consensus (zero ZooKeeper in Kafka 4.x), log compaction, consumer groups and lag, idempotent producers and sinks, Schema Registry with Apache Avro, and Debezium CDC — with lightweight Kafka KRaft and Redpanda local setups.
 4. **Streaming Architectures & Fault Tolerance:** Master event time vs processing time, tumbling/sliding/session windows, watermarks and late data, RocksDB state stores, WAL checkpoint recovery, Spark Structured Streaming (including cost-saving \`availableNow\` triggers), backpressure, and Lakehouse Convergence patterns.`,
   objectives: [
@@ -32,7 +32,7 @@ In **Phase 5**, you build distributed systems judgment from first principles usi
     'p3-sql-databases',
     'p4-de-fundamentals',
   ],
-  estimatedHours: 40,
+  estimatedHours: 55,
   modules: [
     m1DistributedFoundations,
     m2ApacheSparkPyspark,
@@ -131,7 +131,7 @@ In **Phase 5**, you build distributed systems judgment from first principles usi
         kind: 'mcq',
         id: 'p5-exam-q7',
         prompt:
-          'In Spark 4.0, what architectural improvement does **Spark Connect** provide?',
+          'In Spark 4.x, what architectural improvement does **Spark Connect** provide?',
         options: [
           'It replaces Parquet with CSV',
           'It decouples lightweight Python/IDE clients from the remote Spark Driver over gRPC + Protobuf + Arrow, removing local JVM dependencies',
@@ -179,7 +179,7 @@ In **Phase 5**, you build distributed systems judgment from first principles usi
         kind: 'fill',
         id: 'p5-exam-q10',
         prompt:
-          'Spark’s ___ Query Execution (enabled by default in Spark 3.2+ and 4.0) inspects real post-shuffle statistics between stages to coalesce small partitions, switch joins to broadcast, and split skewed partitions.',
+          'Spark’s ___ Query Execution (enabled by default since Spark 3.2, including 4.x) inspects real post-shuffle statistics between stages to coalesce small partitions, switch joins to broadcast, and split skewed partitions.',
         answers: [['adaptive', 'aqe']],
         explanation:
           'Adaptive Query Execution (AQE) re-optimizes the physical plan dynamically at shuffle stage boundaries.',

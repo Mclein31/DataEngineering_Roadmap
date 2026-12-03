@@ -745,7 +745,7 @@ make all DB_URL="postgresql://postgres@localhost/inventory_dev"
 \`\`\`bash
 docker run -d --name inventory-pg --memory 256m \\
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=inventory_dev \\
-  -p 5432:5432 postgres:16-alpine
+  -p 5432:5432 postgres:17-alpine
 \`\`\`
 
 ## Learner TODOs
@@ -926,7 +926,7 @@ Then implement the remaining four queries in \`sql/03_queries.sql\`:
       'Partition `stock_movements` by monthly `RANGE (moved_at)` and confirm partition pruning via `EXPLAIN`',
       'Add a `purchase_orders` and `purchase_order_lines` extension to track in-transit replenishment stock separately from on-hand stock',
     ],
-    hardware: 'Runs 100% in the browser via PGlite (~150–200 MB RAM in tab) on both MacBook Air M5 and the 8 GB Ryzen 3 3250U Linux laptop. Optional local PostgreSQL 16 uses ~150 MB native RAM (or `postgres:16-alpine` capped at `256m`).',
+    hardware: 'Runs 100% in the browser via PGlite (~150–200 MB RAM in tab) on both MacBook Air M5 and the 8 GB Ryzen 3 3250U Linux laptop. Optional local PostgreSQL 17 uses ~150 MB native RAM (or `postgres:17-alpine` capped at `256m`).',
     autograde: {
       kind: 'sql',
       id: 'prj-inventory-db-check',
@@ -2356,7 +2356,7 @@ Analysts currently merge these files manually in spreadsheets every morning. You
       'Verify double-run idempotency and rollback behavior with automated `pytest` and SQL invariant checks',
     ],
     requirements: [
-      'Provision PostgreSQL 16 locally (either via the provided 512 MB-capped `docker-compose.yml` or native Homebrew/`apt` PostgreSQL)',
+      'Provision PostgreSQL 17 locally (either via the provided 512 MB-capped `docker-compose.yml` or native Homebrew/`apt` PostgreSQL)',
       'Create schema tables: `dim_products(sku PK, name, category, unit_price)`, `fct_sales(sale_id PK, sku FK, quantity, unit_price, discount, net_amount, sold_at, updated_at)`, and `etl_quarantine(quarantine_id PK, source_name, record_key, reason, raw_payload jsonb, quarantined_at)`',
       'Clean product SKUs (trimmed, uppercase), strip `$` and commas from `unit_price`, and upsert into `dim_products`',
       'Validate every JSON sale: require `quantity > 0`, `0 <= discount <= 1`, valid timestamp, and `sku` present in `dim_products`; route any failing sale to `etl_quarantine` without aborting valid rows',
@@ -2373,7 +2373,7 @@ Analysts currently merge these files manually in spreadsheets every morning. You
     XFORM -->|Valid| PROD["dim_products<br/>(ON CONFLICT DO UPDATE)"]
     XFORM -->|Valid + FK Match| FACT["fct_sales<br/>(ON CONFLICT DO UPDATE)"]
     XFORM -->|Orphan SKU or invalid qty| QUAR["etl_quarantine<br/>(raw JSONB + reason)"]`,
-    technologies: ['Python 3.12+', 'PostgreSQL 16', 'psycopg v3', 'SQL (ON CONFLICT, JSONB)', 'Docker Compose (optional)', 'uv', 'pytest'],
+    technologies: ['Python 3.12+', 'PostgreSQL 17', 'psycopg v3', 'SQL (ON CONFLICT, JSONB)', 'Docker Compose (optional)', 'uv', 'pytest'],
     starterFiles: {
       'README.md': `# Kestrel Goods — CSV & JSON to PostgreSQL ETL
 
@@ -2407,7 +2407,7 @@ make test
 `,
       'docker-compose.yml': `services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kestrel-simple-etl-pg
     mem_limit: 512m
     environment:
@@ -2654,7 +2654,7 @@ If any step raises an error, the context manager rolls back the entire batch cle
       'Add a `--dry-run` mode that executes the full load inside a transaction and finishes with `ROLLBACK` after reporting what would have changed',
       'Support loading multiple daily JSON files matching a glob pattern (`data/sales_*.json`) in deterministic chronological order',
     ],
-    hardware: 'Single `postgres:16-alpine` container (`mem_limit: 512m`) plus Python (~60 MB) uses < 600 MB total RAM — runs effortlessly on both the MacBook Air M5 and 8 GB Ryzen 3 3250U Linux laptop. Native Linux PostgreSQL drops memory even further (~150 MB).',
+    hardware: 'Single `postgres:17-alpine` container (`mem_limit: 512m`) plus Python (~60 MB) uses < 600 MB total RAM — runs effortlessly on both the MacBook Air M5 and 8 GB Ryzen 3 3250U Linux laptop. Native Linux PostgreSQL drops memory even further (~150 MB).',
     autograde: {
       kind: 'sql',
       id: 'prj-simple-etl-check',

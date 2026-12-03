@@ -164,7 +164,7 @@ Save this as \`docker-compose.kafka.yml\`:
 \`\`\`yaml
 services:
   kafka:
-    image: apache/kafka:latest
+    image: apache/kafka:4.4.0
     container_name: kestrel-kafka
     ports:
       - "9092:9092"

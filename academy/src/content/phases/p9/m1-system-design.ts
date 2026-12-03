@@ -528,7 +528,7 @@ flowchart LR
         LSpeed --> LServe
     end
     subgraph Convergence["Modern Lakehouse Convergence (1 Storage + 1 Logic)"]
-        CSrc["Events + CDC"] --> CKafka["Kafka 4.0 KRaft"]
+        CSrc["Events + CDC"] --> CKafka["Kafka 4.x KRaft"]
         CKafka --> CIce["Apache Iceberg on S3 (Bronze -> Silver -> Gold)"]
         CIce --> CQuery["Trino / DuckDB / dbt (Unified SQL)"]
         CKafka -. "Optional <5s Hot Path" .-> CHot["ClickHouse / Redis Alerts"]
@@ -615,7 +615,7 @@ When interviewing at mid-to-large enterprises, you are often asked how to migrat
 ## Local Prototyping Without Cloud Spend (macOS & 8 GB Linux)
 You never need a paid AWS EMR or Confluent Cloud cluster to learn or benchmark these patterns:
 - **macOS (Apple Silicon / Intel) & Ubuntu/Debian Linux (8 GB RAM):**
-  - Run **single-node Apache Kafka 4.0 in KRaft mode** (no ZooKeeper JVM, ~500 MB RAM) via Docker with \`KAFKA_HEAP_OPTS="-Xmx384m -Xms256m"\`.
+  - Run **single-node Apache Kafka 4.x in KRaft mode** (no ZooKeeper JVM, ~500 MB RAM) via Docker with \`KAFKA_HEAP_OPTS="-Xmx384m -Xms256m"\`.
   - Use **DuckDB** (embedded, zero daemon, reads Iceberg/Parquet natively) instead of spinning up a multi-GB Trino + Spark stack on an 8 GB Ryzen 3 laptop.
   - Cap Docker Compose service memory limits (\`mem_limit: 512m\`) and always tear down with \`docker compose down -v\` when finished.`,
         },
@@ -1319,7 +1319,7 @@ flowchart LR
 \`\`\`mermaid
 flowchart LR
     Clients["Web + Mobile SDKs\n(100k/s avg, 300k/s peak)"] --> Edge["Edge Collector / API GW"]
-    Edge --> Kafka["Kafka 4.0 KRaft\n(32 Partitions, Key: user_id)"]
+    Edge --> Kafka["Kafka 4.x KRaft\n(32 Partitions, Key: user_id)"]
     Kafka --> Stream["Flink / Spark Streaming\n(30m Session + 15m Watermark)"]
     Stream -- "Late >15m" --> LateDLQ["Late Events S3 Bucket\n(Nightly Reconcile)"]
     Stream -- "Hot <60s" --> CH["ClickHouse / Redis\n(Live Funnel Dashboards)"]
@@ -1340,7 +1340,7 @@ flowchart LR
 \`\`\`mermaid
 flowchart LR
     Dev["1M IoT Sensors\n(MQTT every 10s)"] --> MQTT["MQTT Broker Fleet"]
-    MQTT --> Kafka["Kafka 4.0 KRaft\n(Partition Key: device_id)"]
+    MQTT --> Kafka["Kafka 4.x KRaft\n(Partition Key: device_id)"]
     Kafka --> Anomaly["Stream Anomaly Detector\n(Moving Avg + Clock-Skew Filter)"]
     Anomaly -- "<5s Live Alert" --> TSDB["TimescaleDB (7d Hot)\n-> Grafana + PagerDuty"]
     Kafka -- "All Readings + Offline Bursts" --> Cold["Apache Iceberg on S3\n(5yr Predictive Maintenance)"]
@@ -1381,7 +1381,7 @@ flowchart LR
 \`\`\`mermaid
 flowchart LR
     CoreDB["Core Banking Postgres\n(WAL Logical Replication)"] --> Deb["Debezium CDC Connector"]
-    Deb --> Kafka["Kafka 4.0 KRaft\n(Exact Commit Order)"]
+    Deb --> Kafka["Kafka 4.x KRaft\n(Exact Commit Order)"]
     Kafka --> Ice["Apache Iceberg Ledger\n(DECIMAL 18,4 + Snapshots)"]
     Ice --> Reconcile{"Automated Audit Gate\nSUM(Debit) - SUM(Credit) = 0?"}
     Reconcile -- "Mismatch!" --> Halt["Block Publish + Page Finance Eng"]

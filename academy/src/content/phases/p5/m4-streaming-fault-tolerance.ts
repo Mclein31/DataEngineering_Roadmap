@@ -843,7 +843,7 @@ Not every streaming job carries memory of the past:
 
 Where does that state live?
 - **JVM Heap HashMap (legacy default in Spark):** Fast for small state (< few hundred thousand keys), but once state reaches tens of millions of keys, **JVM Garbage Collection pauses** freeze executors for 30+ seconds and crash with OOM!
-- **RocksDB State Store (production standard in Spark 3.2+/4.0 and Apache Flink):** Stores state in native off-heap C++ memory + local NVMe SSD, flushing incremental **delta snapshots** asynchronously to durable object storage (S3 / GCS / local disk). Supports tens of millions of keys with predictable millisecond latency!
+- **RocksDB State Store (production standard in Spark 3.2+ and 4.x, and in Apache Flink):** Stores state in native off-heap C++ memory + local NVMe SSD, flushing incremental **delta snapshots** asynchronously to durable object storage (S3 / GCS / local disk). Supports tens of millions of keys with predictable millisecond latency!
 
 ## Checkpointing: how streaming survives crashes deterministically
 
@@ -1284,7 +1284,7 @@ A **Trigger** controls *when* Spark executes the next micro-batch:
           type: 'text',
           md: md`## Local PySpark Structured Streaming recipe (macOS & 8 GB Linux — zero Kafka required!)
 
-You can run real Spark Structured Streaming on your 8 GB laptop in 10 seconds using a local JSON drop folder (\`data/stream_in/\`) — no Docker or Kafka broker needed — or pair it with Redpanda (\`--memory 256M\`) using \`--packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.0\`.
+You can run real Spark Structured Streaming on your 8 GB laptop in 10 seconds using a local JSON drop folder (\`data/stream_in/\`) — no Docker or Kafka broker needed — or pair it with Redpanda (\`--memory 256M\`) using \`--packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0\`.
 
 \`\`\`python
 from pyspark.sql import SparkSession, functions as F
@@ -1776,7 +1776,7 @@ Running this exact job twice for June 2025 replaces only June's date partitions 
               options: [
                 'Lambda did not allow SQL queries',
                 'Maintaining two separate codebases (Batch + Speed layers) for identical business logic caused persistent metric drift and doubled engineering effort',
-                'Lambda required Kafka 4.0 KRaft',
+                'Lambda required Kafka 4.x KRaft',
                 'Lambda prohibited Parquet files',
               ],
               answer: 1,

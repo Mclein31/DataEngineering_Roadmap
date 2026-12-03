@@ -407,8 +407,8 @@ jobs:
   quality-and-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install dependencies
@@ -500,7 +500,7 @@ services:
       retries: 5
       start_period: 20s
   kafka:
-    image: apache/kafka:4.0.0
+    image: apache/kafka:4.4.0
     mem_limit: 1024m
     profiles: ["full"]  # Opt-in streaming profile — keeps lite profile under 1 GB RAM!
 volumes:
@@ -586,14 +586,14 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --frozen
       - run: uv run ruff check src tests && uv run mypy src && uv run pytest -q
   validate-infra:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker compose config -q
 \`\`\`
 Both jobs finish in **under 30 seconds** for **$0** on any public GitHub repository, proving full-stack engineering discipline automatically on every commit!
@@ -759,7 +759,7 @@ assert res["missing_rules"] == [
       troubleshooting: [
         {
           problem: 'Mermaid diagram fails to render on GitHub with a syntax error.',
-          fix: 'Wrap any node label containing parentheses `()`, colons `:`, or slashes `/` in double quotes, e.g., `K["Kafka 4.0 (KRaft / 32 Partitions)"]`.',
+          fix: 'Wrap any node label containing parentheses `()`, colons `:`, or slashes `/` in double quotes, e.g., `K["Kafka 4.x (KRaft / 32 Partitions)"]`.',
         },
       ],
       references: [
@@ -831,7 +831,7 @@ Not every candidate needs to ship a 6-service Kafka/Spark cluster before applyin
 | Capstone Track | Target Role | Core Stack (8 GB-Safe, $0 Cloud) | Must-Have Proof Signals |
 | :--- | :--- | :--- | :--- |
 | **Track A — Local Modern ELT Pipeline** | **Junior DE / Analytics Engineer** | Python extractor + Pydantic v2 -> DuckDB / PostgreSQL -> **dbt-core** (staging -> Kimball star schema + SCD2 snapshots + singular/schema tests) -> **Soda Core** -> **Airflow 3.x** \`@asset\` DAG -> Docker + GitHub Actions CI | Explicit grain documented in README, idempotent date-parameterized backfill, green CI running \`pytest\` + \`dbt test\` |
-| **Track B — Lakehouse, Streaming & IaC Platform** | **Mid-Level / Platform DE** | **Kafka 4.0 KRaft** (or Redpanda) CDC -> **PySpark 4.x** (\`local[2]\`) + **Apache Iceberg** (WAP branching) -> **dbt** Gold marts -> **Terraform/OpenTofu** (targeting LocalStack Hobby / RustFS or AWS Free Plan) -> **OpenLineage** + CI | Documented capacity math, failure-recovery & backfill runbook, 100x scaling FinOps analysis, \`mem_limit\` Compose profiles |
+| **Track B — Lakehouse, Streaming & IaC Platform** | **Mid-Level / Platform DE** | **Kafka 4.x KRaft** (or Redpanda) CDC -> **PySpark 4.x** (\`local[2]\`) + **Apache Iceberg** (WAP branching) -> **dbt** Gold marts -> **Terraform/OpenTofu** (targeting LocalStack Hobby / RustFS or AWS Free Plan) -> **OpenLineage** + CI | Documented capacity math, failure-recovery & backfill runbook, 100x scaling FinOps analysis, \`mem_limit\` Compose profiles |
 
 ---
 
@@ -918,7 +918,7 @@ Building reliable, cost-aware batch & streaming data platforms with **Python, Po
 | Project | Problem Solved | Core Stack | Proof |
 | :--- | :--- | :--- | :--- |
 | [production-platform](https://github.com/alex-chen/production-platform) | End-to-end e-commerce lakehouse with IaC & lineage | Kafka KRaft, Iceberg, dbt, Terraform | CI Passing / 42 tests |
-| [kafka-realtime](https://github.com/alex-chen/kafka-realtime) | Sub-5s IoT anomaly detection + cold archive | Kafka 4.0, PySpark Streaming, TimescaleDB | Benchmarked 10k/s |
+| [kafka-realtime](https://github.com/alex-chen/kafka-realtime) | Sub-5s IoT anomaly detection + cold archive | Kafka 4.x, PySpark Streaming, TimescaleDB | Benchmarked 10k/s |
 | [transformation-pipeline](https://github.com/alex-chen/transformation-pipeline) | Kimball star schema + SCD2 analytics marts | DuckDB, dbt-core, Soda Core | 18 data contracts |
 
 [LinkedIn](https://linkedin.com/in/alex-chen) · [Resume PDF](#) · alex@example.com

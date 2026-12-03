@@ -180,3 +180,34 @@ describe('pwa/register', () => {
     await expect(requestPersistentStorage()).resolves.toBe(false);
   });
 });
+
+describe('readPersisted / askForPersistence', () => {
+  const setStorage = (value: unknown) => Object.defineProperty(navigator, 'storage', { configurable: true, value });
+
+  it('readPersisted is tri-state', async () => {
+    const { readPersisted } = await import('./register');
+    setStorage(undefined);
+    await expect(readPersisted()).resolves.toBeNull();
+    setStorage({ persisted: vi.fn().mockResolvedValue(false) });
+    await expect(readPersisted()).resolves.toBe(false);
+    setStorage({ persisted: vi.fn().mockRejectedValue(new Error('x')) });
+    await expect(readPersisted()).resolves.toBeNull();
+  });
+
+  it('askForPersistence always calls persist() and reports the re-read state', async () => {
+    const { askForPersistence } = await import('./register');
+    const persist = vi.fn().mockResolvedValue(true);
+    setStorage({ persisted: vi.fn().mockResolvedValue(true), persist });
+    await expect(askForPersistence()).resolves.toEqual({ granted: true, persisted: true });
+    expect(persist).toHaveBeenCalledTimes(1);
+
+    setStorage({ persisted: vi.fn().mockResolvedValue(false), persist: vi.fn().mockResolvedValue(false) });
+    await expect(askForPersistence()).resolves.toEqual({ granted: false, persisted: false });
+
+    setStorage({ persisted: vi.fn().mockResolvedValue(false), persist: vi.fn().mockRejectedValue(new Error('denied')) });
+    await expect(askForPersistence()).resolves.toMatchObject({ granted: false, error: 'denied' });
+
+    setStorage({});
+    await expect(askForPersistence()).resolves.toMatchObject({ granted: false, error: expect.stringContaining('no navigator.storage.persist') });
+  });
+});

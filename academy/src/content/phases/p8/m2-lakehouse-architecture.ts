@@ -1065,9 +1065,9 @@ meta_loc = tbl.metadata_location.replace("file://", "")
 print(duckdb.sql(f"SELECT region, SUM(amount) AS rev FROM iceberg_scan('{meta_loc}') GROUP BY region"))
 \`\`\`
 
-### Tier B — Full Local S3 (RustFS) + Iceberg REST Catalog (~1 GB RAM, Docker Compose)
+### Tier B — Full Local S3 (RustFS) + Apache Polaris REST Catalog (~330 MB in use, 896 MB of caps, Docker Compose)
 
-When you want realistic S3 endpoints (\`s3://warehouse\`) and HTTP REST catalog calls without spending a cent on AWS. The academy's one local S3 store is **RustFS** (Apache-2.0; the same pinned tag as Phase 6 and the setup guide, published for amd64 and arm64). Unlike a cloud bucket, the \`warehouse\` bucket does not exist yet, so a one-shot init container creates it before the catalog starts:
+When you want realistic S3 endpoints (\`s3://warehouse\`), OAuth2 and credential vending without spending a cent on AWS. The academy's one local S3 store is **RustFS** (Apache-2.0; the same pinned tag as Phase 6 and the setup guide, published for amd64 and arm64) and the catalog is **Apache Polaris**, an Apache Software Foundation project whose own RustFS guide uses this exact pairing. Two one-shot containers prepare the ground: one creates the \`warehouse\` bucket, the other creates the Polaris catalog and lets the \`root\` principal write tables.
 
 \`\`\`yaml
 # docker-compose.lakehouse.yml (caps memory safely for 8 GB laptops)
@@ -1098,36 +1098,105 @@ services:
       AWS_DEFAULT_REGION: us-east-1
     entrypoint: ["/bin/sh", "-c", "aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket warehouse 2>/dev/null || aws --endpoint-url http://rustfs:9000 s3 mb s3://warehouse"]
 
-  rest-catalog:
-    image: apache/iceberg-rest-fixture:1.10.1   # pinned; amd64 + arm64
+  polaris:
+    image: apache/polaris:1.9.1         # pinned; Apache Polaris, amd64 + arm64
     depends_on:
       rustfs-init: { condition: service_completed_successfully }
-    ports: ["127.0.0.1:8181:8181"]
+    ports: ["127.0.0.1:8181:8181"]      # Iceberg REST: http://localhost:8181/api/catalog
     environment:
-      CATALOG_WAREHOUSE: s3://warehouse/
-      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
-      CATALOG_S3_ENDPOINT: http://rustfs:9000     # service name: container-to-container traffic
-      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      JAVA_OPTS_APPEND: "-Xmx256m"      # JVM heap cap for 8 GB laptops
+      AWS_REGION: us-east-1             # Polaris's own S3 client
       AWS_ACCESS_KEY_ID: rustfsadmin
       AWS_SECRET_ACCESS_KEY: rustfsadmin
-      AWS_REGION: us-east-1
+      POLARIS_BOOTSTRAP_CREDENTIALS: POLARIS,root,s3cr3t   # realm,client-id,client-secret (practice only)
+      polaris.realm-context.realms: POLARIS
+      quarkus.otel.sdk.disabled: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8182/q/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
     deploy:
       resources: { limits: { memory: 512M } }
+
+  polaris-init:
+    image: alpine/curl:8.23.0           # pinned; amd64 + arm64
+    depends_on:
+      polaris: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        TOKEN=$$(curl -fsS -X POST http://polaris:8181/api/catalog/v1/oauth/tokens \\
+          -d grant_type=client_credentials -d client_id=root -d client_secret=s3cr3t \\
+          -d scope=PRINCIPAL_ROLE:ALL | sed -n 's/.*"access_token":"\\([^"]*\\)".*/\\1/p')
+        # endpoint = what clients on your laptop use; endpointInternal = what Polaris uses inside Compose
+        CODE=$$(curl -s -o /dev/null -w '%{http_code}' -X POST http://polaris:8181/api/management/v1/catalogs \\
+          -H "Authorization: Bearer $$TOKEN" -H 'Content-Type: application/json' \\
+          -d '{"catalog":{"name":"warehouse","type":"INTERNAL","properties":{"default-base-location":"s3://warehouse"},"storageConfigInfo":{"storageType":"S3","allowedLocations":["s3://warehouse"],"endpoint":"http://localhost:9000","endpointInternal":"http://rustfs:9000","pathStyleAccess":true,"region":"us-east-1"}}}')
+        [ "$$CODE" = 201 ] || [ "$$CODE" = 409 ] || { echo "create catalog failed: HTTP $$CODE"; exit 1; }
+        # root may create the catalog but cannot write tables until its role holds a data privilege
+        curl -fsS -X PUT http://polaris:8181/api/management/v1/catalogs/warehouse/catalog-roles/catalog_admin/grants \\
+          -H "Authorization: Bearer $$TOKEN" -H 'Content-Type: application/json' \\
+          -d '{"type":"catalog","privilege":"CATALOG_MANAGE_CONTENT"}'
+        echo "catalog 'warehouse' ready"
 
 volumes:
   rustfs_data:
 \`\`\`
 
-The catalog reaches the store as \`http://rustfs:9000\` (a Compose service name), but your laptop reaches the same store as \`http://localhost:9000\`. A PyIceberg or DuckDB script on the host therefore needs its **own** \`s3.endpoint=http://localhost:9000\`, the same credentials, \`s3.region=us-east-1\` and \`s3.path-style-access=true\`; the REST catalog only decides *where* metadata lives, not how your client connects to the bytes.
+The same store has **two addresses**: Polaris reaches it as \`http://rustfs:9000\` (a Compose service name that only exists inside the Compose network), and your laptop reaches it as \`http://localhost:9000\`. That is why the catalog is created with both \`endpointInternal\` (for Polaris) and \`endpoint\` (handed to clients). On every table load Polaris returns the client-facing endpoint, the region, the path-style flag and short-lived credentials (it asks RustFS's STS for them), so the client needs no \`s3.*\` keys:
+
+\`\`\`python
+# pip install "pyiceberg[pyarrow]>=0.11" — the whole connection is OAuth2 + the catalog name
+import pyarrow as pa
+from pyiceberg.catalog import load_catalog
+
+catalog = load_catalog("local", **{
+    "type": "rest",
+    "uri": "http://localhost:8181/api/catalog",
+    "warehouse": "warehouse",                     # the catalog polaris-init created
+    "credential": "root:s3cr3t",                  # client-id:client-secret from POLARIS_BOOTSTRAP_CREDENTIALS
+    "scope": "PRINCIPAL_ROLE:ALL",
+    "header.X-Iceberg-Access-Delegation": "vended-credentials",
+})
+catalog.create_namespace_if_not_exists("gold")
+orders = pa.table({"order_id": [1001, 1002], "amount": [149.5, 299.0]})
+tbl = catalog.create_table_if_not_exists("gold.orders", schema=orders.schema)
+tbl.append(orders)
+print(tbl.metadata_location)   # s3://warehouse/gold/orders/metadata/00001-<uuid>.metadata.json
+\`\`\`
+
+DuckDB reads the same table through the same catalog (verified with DuckDB 2.0.1 on 2026-12-03):
+
+\`\`\`sql
+INSTALL httpfs; LOAD httpfs; INSTALL iceberg; LOAD iceberg;
+CREATE SECRET polaris (TYPE iceberg, CLIENT_ID 'root', CLIENT_SECRET 's3cr3t',
+  OAUTH2_SERVER_URI 'http://localhost:8181/api/catalog/v1/oauth/tokens', OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL');
+ATTACH 'warehouse' AS lake (TYPE iceberg, SECRET polaris, ENDPOINT 'http://localhost:8181/api/catalog');
+SELECT sum(amount) FROM lake.gold.orders;
+\`\`\`
+
+**Spark** uses the same five settings in its \`spark.sql.catalog.<name>.*\` form (\`type=rest\`, \`uri\`, \`warehouse\`, \`credential\`, \`scope\`) plus \`header.X-Iceberg-Access-Delegation=vended-credentials\` and \`token-refresh-enabled=false\`. The packages must match your Spark line: Iceberg 1.12.0 publishes \`iceberg-spark-runtime-4.1_2.13\` (and \`-4.0_2.13\`, \`-3.5_2.12\`) but nothing for Spark 4.2 or 4.3 yet, so pair PySpark 4.1 with \`org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.12.0\` and \`org.apache.iceberg:iceberg-aws-bundle:1.12.0\` on Java 17 or 21. We ran that combination against this exact Compose file: a Spark-created table and the PyIceberg table above were both readable from Spark.
+
+**One thing to know before you trust it:** Polaris keeps its catalog **in memory** here, a backend Apache labels "test only". After \`docker compose restart polaris\` every client fails with *Unable to find warehouse warehouse* until \`polaris-init\` runs again, and the tables are gone from the catalog although their Parquet and metadata files remain in RustFS. Production Polaris stores the catalog in PostgreSQL.
 
 \`\`\`bash
-# Start local lakehouse (macOS & Linux)
+# Start local lakehouse (macOS & Linux); the last line waits for the catalog and is safe to repeat
 docker compose -f docker-compose.lakehouse.yml up -d
+docker compose -f docker-compose.lakehouse.yml run --rm polaris-init
 # Teardown & free memory completely
 docker compose -f docker-compose.lakehouse.yml down -v
 \`\`\`
 
 **Cloud cost guardrail:** Never practice Iceberg table compaction experiments on AWS EMR Serverless or Databricks SQL Warehouses without an AWS Budget alert ($10/month cap) and auto-terminate timeouts (10 min idle). Everything in this module runs locally on your Mac or Linux laptop for **$0** using SQLite or RustFS.`,
+        },
+        {
+          type: 'callout',
+          tone: 'mistake',
+          title: 'Do Not Copy an Old Tutorial’s REST Catalog Image',
+          md: 'Many tutorials still run `tabulario/iceberg-rest` (last published to Docker Hub on 2024-08-28) or `apache/iceberg-rest-fixture`. Apache’s own README titles the second one an "Iceberg REST Catalog Adapter Test Fixture" that wraps a catalog backend for compatibility testing; its default is a SQLite file inside the container. Neither is a catalog you would run for a team. Apache Polaris is maintained (1.9.1 on 2026-11-29), Apache-2.0, ships amd64 and arm64 images and speaks the same REST API, so every client config in this lesson carries over to a production Polaris unchanged except the URI and credentials.',
         },
         {
           type: 'callout',
@@ -1174,7 +1243,7 @@ docker compose -f docker-compose.lakehouse.yml down -v
             cwd: '/home/learner/lakehouse',
             fs: {
               '/home/learner/lakehouse/docker-compose.yml':
-                'services:\n  rustfs:\n    image: rustfs/rustfs:1.0.7\n  polaris:\n    image: apache/polaris:latest\n',
+                'services:\n  rustfs:\n    image: rustfs/rustfs:1.0.7\n  polaris:\n    image: apache/polaris:1.9.1\n',
               '/home/learner/lakehouse/metadata/v3.metadata.json':
                 '{\n  "format-version": 3,\n  "table-uuid": "9c12d441-03fe-4693",\n  "current-snapshot-id": 884210,\n  "location": "s3://warehouse/gold/orders"\n}\n',
               '/home/learner/lakehouse/warehouse/gold/orders/part-0001.parquet': 'PAR1-DATA-1',
@@ -1219,7 +1288,15 @@ cat audit/metadata_summary.txt`,
       troubleshooting: [
         {
           problem: 'PyIceberg fails connecting to the local S3 store (RustFS) with `EndpointConnectionError` or a DNS failure for `bucket.localhost`.',
-          fix: 'A local S3 store is addressed path-style (`http://localhost:9000/<bucket>/<key>`), not with virtual-hosted bucket subdomains. Set `s3.endpoint=http://localhost:9000` and `s3.path-style-access=true`. From inside another container use the Compose service name (`http://rustfs:9000`), never `localhost`.',
+          fix: 'A local S3 store is addressed path-style (`http://localhost:9000/<bucket>/<key>`), not with virtual-hosted bucket subdomains. Set `s3.endpoint=http://localhost:9000` and `s3.path-style-access=true` when you configure the client yourself (a `SqlCatalog`, or a catalog that does not vend storage settings). From inside another container use the Compose service name (`http://rustfs:9000`), never `localhost`.',
+        },
+        {
+          problem: 'Writes through the REST catalog fail with `Could not resolve host: rustfs` (metadata calls such as `create_namespace` still work).',
+          fix: 'The catalog handed your laptop the container-network address of the store. Metadata calls only touch the catalog, but the data-file upload runs on your laptop and uses the endpoint the catalog returned. Recreate the Polaris catalog with `endpoint` set to what your laptop can reach (`http://localhost:9000`) and `endpointInternal` set to what Polaris can reach (`http://rustfs:9000`); a catalog whose only endpoint is the Compose service name cannot serve host clients, and a client-side `s3.endpoint` does not override it.',
+        },
+        {
+          problem: 'Every call fails with `NotFoundException: Unable to find warehouse warehouse` right after you restarted the Polaris container.',
+          fix: 'This Compose file uses Polaris’s in-memory metastore, so a restart forgets the catalog (the tables’ files stay in RustFS). Run `docker compose -f docker-compose.lakehouse.yml run --rm polaris-init` to recreate it, then re-register or rebuild your tables; use a PostgreSQL metastore when the catalog must outlive the container.',
         },
         {
           problem: 'DuckDB `iceberg_scan` fails to read a v3 table or REST catalog table.',

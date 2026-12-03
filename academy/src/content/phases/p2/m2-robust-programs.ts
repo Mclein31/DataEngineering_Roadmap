@@ -983,7 +983,7 @@ flowchart LR
       A1[pandas 2.2] --- A2[requests 2.32]
     end
     subgraph B["experiments/.venv"]
-      B1[pandas 3.0] --- B2[polars 1.x]
+      B1[pandas 3.0] --- B2[polars 2.x]
     end
   end
   PY --> A

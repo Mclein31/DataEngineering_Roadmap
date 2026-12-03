@@ -1,5 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+/** Escape a string for use inside a RegExp (exercise titles contain `.`, `(`, `?` ...). */
+export const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** Replace the whole content of a CodeMirror editor (a contenteditable textbox). */
 export async function setEditor(editor: Locator, text: string) {
   await editor.click();

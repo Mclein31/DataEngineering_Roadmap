@@ -1632,7 +1632,7 @@ A passive checklist where you mentally tick *"Yeah, I think I know Spark"* creat
 21. **PySpark Execution Model:** Distinguish lazy transformations (\`filter\`, \`join\`) from actions (\`write\`, \`count\`) and wide shuffle stages.
 22. **Spark Skew & AQE Tuning:** Diagnose OOM/spill in Spark UI and apply AQE, broadcast joins, and key salting.
 23. **Airflow 3.x Orchestration:** Build clean TaskFlow DAGs and event-driven \`@asset\` data-aware schedules.
-24. **Kafka 4.0 KRaft & Delivery Semantics:** Explain partition keys, consumer groups, offset commits, KRaft quorum, and idempotent/EOS processing.`,
+24. **Kafka 4.x KRaft & Delivery Semantics:** Explain partition keys, consumer groups, offset commits, KRaft quorum, and idempotent/EOS processing.`,
         },
         {
           type: 'quiz',

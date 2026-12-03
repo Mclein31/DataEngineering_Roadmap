@@ -22,7 +22,8 @@ import {
   type OfflineStatus,
   type StorageCheck,
 } from './offline';
-import { offlineSupport, requestPersistentStorage, serviceWorkerControls, storageEstimate } from './register';
+import { offlineSupport, requestPersistentStorage, serviceWorkerControls, STORAGE_CHANGED_EVENT, storageEstimate } from './register';
+import { StoragePanel } from './StoragePanel';
 
 type View =
   | { kind: 'idle' }
@@ -127,7 +128,8 @@ export function OfflinePanel() {
     }
     // Ask after the estimate, from the click: Firefox shows a prompt, Chromium decides from engagement.
     const persisted = await requestPersistentStorage();
-    const persist = persisted ? 'Storage is marked persistent.' : 'The browser did not mark the storage persistent, so it may clear it if the disk is low.';
+    window.dispatchEvent(new Event(STORAGE_CHANGED_EVENT));
+    const persist = persisted ? 'Storage is marked persistent.' : 'The browser did not mark the storage persistent. See Storage protection above for what to do.';
     const ctl = new AbortController();
     abortRef.current = ctl;
     setView({
@@ -182,6 +184,8 @@ export function OfflinePanel() {
           : 'Make available offline';
 
   return (
+    <>
+    <StoragePanel />
     <Section title="Offline use">
       <div className="card stack-16 offline-panel">
         <p className="muted">
@@ -333,6 +337,7 @@ export function OfflinePanel() {
         next visit, and you can save the files again at any time.
       </ConfirmDialog>
     </Section>
+    </>
   );
 }
 
@@ -351,7 +356,7 @@ function StatusLine({ status }: { status: OfflineStatus | null }) {
         <p className="field-hint">
           {plural(status.files, 'file')} verified in this browser's Cache Storage.{' '}
           {status.persisted === true && 'The browser has marked the storage persistent.'}
-          {status.persisted === false && 'The browser has not marked the storage persistent, so it may clear the files if the disk is low.'}
+          {status.persisted === false && 'The browser has not marked the storage persistent, so it may clear the files if the disk is low (see Storage protection).'}
           {!status.controlled && ' Reload the page once so the offline worker takes control.'}
         </p>
       </div>

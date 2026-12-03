@@ -442,7 +442,7 @@ docker run --rm hello-world
 colima stop                # frees the VM's memory when you are done studying
 \`\`\`
 
-Homebrew's \`docker-compose\` installs the Compose v2 plugin binary; follow the caveat it prints (adding \`cliPluginsExtraDirs\` to \`~/.docker/config.json\`) so that \`docker compose\` (with a space) works.
+Homebrew's \`docker-compose\` installs the Compose plugin binary (Compose v2 and v5 are both current and behave the same; the latest release in December 2026 is 5.8); follow the caveat it prints (adding \`cliPluginsExtraDirs\` to \`~/.docker/config.json\`) so that \`docker compose\` (with a space) works.
 
 **Architecture note:** Apple Silicon is \`arm64\`. Most official images (python, postgres, apache/airflow) are multi-architecture, so the right variant is pulled automatically. If an image is amd64-only you will see a platform warning; \`--platform linux/amd64\` runs it under emulation, slowly.
 
@@ -1354,7 +1354,7 @@ deploy:
       memory: 256m    # a soft guarantee used for scheduling
 \`\`\`
 
-Docker Compose v2 applies \`deploy.resources.limits\` on a single machine. Older files use \`mem_limit: 512m\` at the service level, which still works.
+Docker Compose v2 and v5 apply \`deploy.resources.limits\` on a single machine. Older files use \`mem_limit: 512m\` at the service level, which still works.
 
 Add up the limits and compare them with what your machine can spare:
 

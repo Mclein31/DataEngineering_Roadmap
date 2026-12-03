@@ -269,7 +269,8 @@ Humans forget, CI does not. A **pre-commit hook** (\`pre-commit\` or \`prek\`) r
 
 - **Python 3.12:** the \`type\` statement (\`type Row = dict[str, str | int]\`) and PEP 695 generics (\`def first[T](xs: list[T]) -> T\`); more precise f-string parsing (nested quotes allowed); \`itertools.batched\`.
 - **Python 3.13 (Oct 2024):** a better interactive REPL; *experimental* free-threaded (no-GIL) and JIT builds — interesting, not yet something to depend on in production pipelines.
-- **Python 3.14 (Oct 2025):** deferred evaluation of annotations, template strings (t-strings), and officially supported free-threaded builds. Check the "What's new" page of the version you deploy; **pin the interpreter** in \`.python-version\` and \`requires-python\` so laptops and CI agree.
+- **Python 3.14 (Oct 2025):** deferred evaluation of annotations, template strings (t-strings), and officially supported free-threaded builds.
+- **Python 3.15 (Oct 2026, the latest stable release as of December 2026):** explicit lazy imports (PEP 810), a built-in \`frozendict\` (PEP 814), UTF-8 as the default text encoding, and a sampling profiler in the new \`profiling\` package. This course's labs use 3.12, which every library here supports; move up when your dependencies do. Check the "What's new" page of the version you deploy; **pin the interpreter** in \`.python-version\` and \`requires-python\` so laptops and CI agree.
 
 A habit that pays off: when a tutorial uses \`from typing import List, Optional\`, translate it to modern \`list[str]\` and \`str | None\`. Both work, but the modern form is shorter and is what ruff's \`UP\` rules will suggest.
 
@@ -310,6 +311,7 @@ export const styleRefs: Reference[] = [
   { title: 'mypy documentation', url: 'https://mypy.readthedocs.io/en/stable/', publisher: 'mypy project' },
   { title: 'What\'s new in Python 3.13', url: 'https://docs.python.org/3/whatsnew/3.13.html', publisher: 'Python Software Foundation' },
   { title: 'What\'s new in Python 3.14', url: 'https://docs.python.org/3/whatsnew/3.14.html', publisher: 'Python Software Foundation' },
+  { title: 'What\'s new in Python 3.15', url: 'https://docs.python.org/3/whatsnew/3.15.html', publisher: 'Python Software Foundation' },
 ];
 export const generatorsRefs: Reference[] = [
   { title: 'itertools.batched', url: 'https://docs.python.org/3/library/itertools.html#itertools.batched', publisher: 'Python Software Foundation' },
