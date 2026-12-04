@@ -82,3 +82,4 @@ Appended by Jarviee when a launched agent finishes. One line per run.
 - ✅ 2026-12-03 19:30 · claude / sonnet (complex) · done · JOB: Make storage persistence honest and actionable, and verify it in a real (headed) browser. YOUR FILES: academy/src/pwa/** (all files), academy/src/pages/Pro
 - ✅ 2026-12-03 19:51 · claude / sonnet (complex) · done · JOB: The "stale-fact re-check" now: a version-consistency sweep across the whole academy, plus a credentials status/link check. YOUR FILES: academy/src/content/
 - ✅ 2026-12-03 20:18 · claude / sonnet (complex) · done · JOB: Replace the unmaintained Iceberg REST catalog image with one maintained choice, tested end to end with RustFS. YOUR FILES: academy/src/content/projects/adv
+- ✅ 2026-12-03 20:23 · claude / claude-opus-5-5 (heavy) · done · Reply: Claude and agy both have quota again. Continue the Data Engineering Academy job where you left off: check your team, pick up the partial work of every wo
