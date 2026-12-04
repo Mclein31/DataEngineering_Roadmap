@@ -11,6 +11,7 @@ import { date, hours, int, minutes, relativeDay, time } from '../lib/format';
 import { byDay, learningHistory, totalStudyMinutes } from '../lib/learner';
 import {
   achievementCatalog,
+  autoSync,
   currentStreak,
   hasSyncFile,
   levelFor,
@@ -21,6 +22,7 @@ import {
   solvedCounts,
   syncSupport,
   disconnectSyncFile,
+  useAutoSyncState,
   useProgress,
   xpTotal,
 } from '../state';
@@ -256,6 +258,7 @@ function Settings() {
   const [hasFile, setHasFile] = useState(false);
   const [busy, setBusy] = useState(false);
   const support = syncSupport();
+  const auto = useAutoSyncState(autoSync);
   useEffect(() => {
     void hasSyncFile().then(setHasFile);
   }, []);
@@ -351,7 +354,8 @@ function Settings() {
                 onClick={async () => {
                   const ok = await progress.connectSyncFile();
                   setHasFile(ok || hasFile);
-                  setMsg(ok ? { tone: 'ok', text: 'Sync file connected.' } : { tone: 'err', text: 'No file was connected.' });
+                  setMsg(ok ? { tone: 'ok', text: 'Sync file connected. It now syncs automatically.' } : { tone: 'err', text: 'No file was connected.' });
+                  if (ok) await autoSync.connected();
                 }}
               >
                 <Icon name="link" /> {hasFile ? 'Choose another sync file' : 'Connect sync file'}
@@ -359,12 +363,12 @@ function Settings() {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!hasFile || busy}
+                disabled={!hasFile || busy || auto.status === 'syncing'}
                 onClick={async () => {
                   setBusy(true);
-                  const r = await progress.syncNow();
+                  setMsg(null);
+                  await autoSync.syncNow();
                   setBusy(false);
-                  setMsg({ tone: r.ok ? 'ok' : 'err', text: r.message });
                 }}
               >
                 Sync now
@@ -375,6 +379,7 @@ function Settings() {
                   className="btn btn-ghost"
                   onClick={async () => {
                     await disconnectSyncFile();
+                    autoSync.disconnected();
                     setHasFile(false);
                     setMsg({ tone: 'ok', text: 'Sync file disconnected.' });
                   }}
@@ -386,6 +391,7 @@ function Settings() {
           ) : (
             <p className="field-hint">{support.message}</p>
           )}
+          {support.supported && hasFile && <AutoSyncLine />}
           {msg && (
             <p role="status" className={msg.tone === 'err' ? 'field-error' : 'muted'}>
               {msg.text}
@@ -417,11 +423,40 @@ function Settings() {
           progress.resetAll();
           setConfirmReset(false);
           setName('');
-          setMsg({ tone: 'ok', text: 'Progress reset.' });
+          if (hasFile) {
+            // Otherwise the next automatic sync would merge the old progress back in from the file.
+            void disconnectSyncFile();
+            autoSync.disconnected();
+            setHasFile(false);
+            setMsg({ tone: 'ok', text: 'Progress reset. The sync file was disconnected; it still holds the old progress.' });
+          } else {
+            setMsg({ tone: 'ok', text: 'Progress reset.' });
+          }
         }}
       >
         This cannot be undone.
       </ConfirmDialog>
     </div>
+  );
+}
+
+/** Automatic sync status under the sync buttons. */
+function AutoSyncLine() {
+  const a = useAutoSyncState(autoSync);
+  const last = a.lastSyncedAt ? `Last sync: ${relativeDay(a.lastSyncedAt)}, ${time(a.lastSyncedAt)}.` : '';
+  if (a.status === 'paused') {
+    return (
+      <p role="status" className="field-error">
+        Automatic sync is paused: the browser needs you to allow access to the sync file again. Press “Sync now” and choose Allow.
+      </p>
+    );
+  }
+  if (a.status === 'error') return <p role="status" className="field-error">{a.message}</p>;
+  if (a.status === 'syncing') return <p role="status" className="muted">Syncing…</p>;
+  return (
+    <p role="status" className="muted">
+      Syncs automatically when the app opens, a few seconds after each change, and when you leave it. {last}{' '}
+      {a.message}
+    </p>
   );
 }

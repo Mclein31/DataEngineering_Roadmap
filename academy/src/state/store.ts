@@ -17,7 +17,8 @@ import type {
 import { evaluateAchievements, type ContentContext } from './achievements';
 import { examScopeId, localDate } from './selectors';
 import { enqueueMiss, gradeCard } from './srs';
-import { buildExport, connectFile, emptySnapshot, mergeSnapshots, parseImport, syncWithFile, type MergeStats } from './sync';
+import { createAutoSync } from './autoSync';
+import { buildExport, connectFile, emptySnapshot, hasSyncFile, mergeSnapshots, parseImport, syncWithFile, type MergeStats } from './sync';
 
 export const XP = { lesson: 20, question: 5, exercise: { beginner: 15, intermediate: 25, advanced: 40 }, submitted: 150, completed: 300, exam: 200, review: 2 } as const;
 const STORAGE_KEY = 'progress-v1';
@@ -99,6 +100,10 @@ export function createProgressStore(opts: StoreOptions = {}) {
   let loaded = adapter === null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
+  // Changes made by the learner, not by a sync merging the file in: automatic sync listens here, so its own merge
+  // does not schedule another sync.
+  const localChangeListeners = new Set<() => void>();
+  let applyingSync = false;
   const achievementListeners = new Set<(a: Achievement) => void>();
 
   /* ----- persistence ----- */
@@ -131,6 +136,7 @@ export function createProgressStore(opts: StoreOptions = {}) {
     }
     state = s;
     listeners.forEach((l) => l());
+    if (!applyingSync) localChangeListeners.forEach((l) => { try { l(); } catch { /* listener errors must not break the store */ } });
     schedule();
     for (const a of fresh) achievementListeners.forEach((cb) => { try { cb(a); } catch { /* listener errors must not break the store */ } });
   };
@@ -273,15 +279,17 @@ export function createProgressStore(opts: StoreOptions = {}) {
 
     connectSyncFile() { return connectFile(); },
 
-    syncNow() {
+    syncNow(opts) {
       return syncWithFile(
         () => state,
         (remote, skipped): MergeStats => {
           const m = mergeSnapshots(state, remote);
-          commit(m.merged, clock());
+          applyingSync = true;
+          try { commit(m.merged, clock()); } finally { applyingSync = false; }
           return { added: m.added, updated: m.updated, skipped: m.skipped + skipped };
         },
         () => clock().toISOString(),
+        opts,
       );
     },
 
@@ -320,6 +328,8 @@ export function createProgressStore(opts: StoreOptions = {}) {
     flush,
     getSnapshot: () => state,
     subscribe(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    /** Fires after each change the learner makes (not after a sync merges the sync file in). */
+    onLocalChange(cb: () => void) { localChangeListeners.add(cb); return () => { localChangeListeners.delete(cb); }; },
     onAchievement(cb: (a: Achievement) => void) { achievementListeners.add(cb); return () => { achievementListeners.delete(cb); }; },
     /** Registers curriculum data (exercise difficulty, phase exams, phase achievements). */
     setContent(c: ContentContext) { ctx = c; exIndex = indexExercises(c); commit(state, clock()); },
@@ -338,6 +348,15 @@ export const onAchievement = store.onAchievement;
 export const registerContent = store.setContent;
 export const flushProgress = store.flush;
 export const getProgress = store.getSnapshot;
+export const onLocalChange = store.onLocalChange;
+
+/** Automatic sync with the connected sync file; `autoSync.start()` runs once at app start (main.tsx). */
+export const autoSync = createAutoSync({
+  sync: (o) => store.progress.syncNow(o),
+  hasFile: hasSyncFile,
+  onLocalChange: store.onLocalChange,
+  ready: store.ready,
+});
 
 /** The live snapshot; the component re-renders whenever progress changes. */
 export function useProgress(): ProgressSnapshot {

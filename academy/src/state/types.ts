@@ -53,6 +53,7 @@ export interface ProgressActions {
   importJson(json: string): { added: number; updated: number; skipped: number };
   /** Optional sync file (File System Access API, Chromium). Falls back to export/import elsewhere. */
   connectSyncFile(): Promise<boolean>;
-  syncNow(): Promise<{ ok: boolean; message: string }>;
+  /** `interactive: false` never prompts for file access (automatic sync); it reports `needsPermission` instead. */
+  syncNow(opts?: { interactive?: boolean }): Promise<{ ok: boolean; message: string; needsPermission?: boolean }>;
   resetAll(): void;
 }

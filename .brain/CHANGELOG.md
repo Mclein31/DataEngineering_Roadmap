@@ -2,10 +2,20 @@
 type: project-brain
 title: Data Engineering Roadmap — Changelog
 project: DataEngineering_Roadmap
-last_updated: 2026-12-03
+last_updated: 2026-12-05
 ---
 
 # 📜 Data Engineering Roadmap — Changelog
+
+## [2.3.0] - 2026-12-05 — Hosted on Vercel, automatic sync (`academy/`)
+### Added
+- **Vercel deploy**: https://data-engineering-academy-iota.vercel.app, static, deployed on every push to `main` (Root Directory `academy`). See DECISIONS 2026-12-05.
+- **Automatic sync** (`src/state/autoSync.ts`): once a sync file is connected, the app syncs when it opens, 5 s after the last change and when it is hidden or closed. It never prompts by itself; when the browser has dropped file access it pauses, and a "Sync paused – click to resume" button in the top bar (or "Sync now") asks again. The store's new `onLocalChange` signal skips changes made by a sync's own merge, so a sync never schedules another. Tested with fake timers and end to end in Chromium against an OPFS file.
+### Changed
+- **Reset all progress** also disconnects the sync file, because the next automatic sync would otherwise merge the old progress back in (the file itself is kept).
+- The "cannot keep a sync file" message and the README name the Brave flag (`brave://flags/#file-system-access-api`); the README no longer suggests keeping the sync file in this public repository.
+### Fixed
+- `@types/node` is a declared devDependency; the type check had only passed on the Mac through a stray `~/node_modules/@types/node`.
 
 ## [2.2.0] - 2026-12-03 — Academy second follow-up round (`academy/`)
 Closed the open list left by 2.1.0. The Obsidian vault is unchanged by owner decision.

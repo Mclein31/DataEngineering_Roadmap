@@ -5,6 +5,7 @@ import App from './App';
 import { applyStoredThemeEarly } from './lib/theme';
 import { loadContent } from './lib/content';
 import { registerServiceWorker } from './pwa/register';
+import { autoSync } from './state';
 
 applyStoredThemeEarly();
 // Start downloading the curriculum while React renders the shell.
@@ -19,3 +20,5 @@ createRoot(document.getElementById('root')!).render(
 );
 
 registerServiceWorker();
+// Sync with the connected sync file once at start, then after each change (see state/autoSync.ts).
+void autoSync.start();

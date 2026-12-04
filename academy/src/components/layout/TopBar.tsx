@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { ContentRegistry } from '../../lib/content';
 import { int } from '../../lib/format';
 import { useResolvedTheme } from '../../lib/theme';
-import { currentStreak, levelFor, progress, useProgress, xpTotal } from '../../state';
+import { autoSync, currentStreak, levelFor, progress, useAutoSyncState, useProgress, xpTotal } from '../../state';
 import { Icon } from '../ui/Icon';
 import { BrandMark } from './Brand';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -45,6 +45,22 @@ export function StatChips() {
   );
 }
 
+/** Shown only while automatic sync is paused; the click is what lets the browser ask for file access again. */
+function SyncPausedButton() {
+  const a = useAutoSyncState(autoSync);
+  if (a.status !== 'paused') return null;
+  return (
+    <button
+      type="button"
+      className="btn btn-secondary btn-sm"
+      title="The browser needs you to allow access to the sync file again"
+      onClick={() => void autoSync.syncNow()}
+    >
+      <Icon name="rotate" size={14} /> Sync paused – click to resume
+    </button>
+  );
+}
+
 export function TopBar({ content }: { content: ContentRegistry | null }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -75,6 +91,7 @@ export function TopBar({ content }: { content: ContentRegistry | null }) {
         >
           <Icon name="search" size={18} />
         </button>
+        <SyncPausedButton />
         <StatChips />
         <ThemeToggle />
       </div>

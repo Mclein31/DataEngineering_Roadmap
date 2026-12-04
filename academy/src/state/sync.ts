@@ -325,7 +325,7 @@ type PickerWindow = { showSaveFilePicker?: (o: unknown) => Promise<FsHandle> };
 
 const HANDLE_KEY = 'sync-file-handle';
 export const UNSUPPORTED_MESSAGE =
-  'This browser cannot keep a sync file (the File System Access API is available in Chrome, Edge and other Chromium browsers). ' +
+  'This browser cannot keep a sync file (the File System Access API is available in Chrome and Edge; in Brave, enable brave://flags/#file-system-access-api and relaunch). ' +
   'Use Export / Import instead, or save the export file in a folder you already sync between your computers (Syncthing, iCloud Drive, Dropbox…).';
 
 export function syncSupport(): { supported: boolean; message: string } {
@@ -356,12 +356,24 @@ export async function connectFile(): Promise<boolean> {
   }
 }
 
-/** read → merge → write. `applyRemote` merges the validated remote snapshot into the live store and returns the stats. */
+export interface SyncResult {
+  ok: boolean;
+  message: string;
+  /** Set when a non-interactive sync stopped because the browser needs a click to grant access to the file again. */
+  needsPermission?: boolean;
+}
+
+/**
+ * read → merge → write. `applyRemote` merges the validated remote snapshot into the live store and returns the stats.
+ * `interactive: false` (automatic sync) never asks for permission: browsers only allow that during a click.
+ */
 export async function syncWithFile(
   getLocal: () => ProgressSnapshot,
   applyRemote: (remote: ProgressSnapshot, skipped: number) => MergeStats,
   nowIso: () => string,
-): Promise<{ ok: boolean; message: string }> {
+  opts: { interactive?: boolean } = {},
+): Promise<SyncResult> {
+  const interactive = opts.interactive ?? true;
   const support = syncSupport();
   if (!support.supported) return { ok: false, message: support.message };
   let handle: FsHandle | undefined;
@@ -369,6 +381,9 @@ export async function syncWithFile(
   if (!handle) return { ok: false, message: 'No sync file connected yet. Choose “Connect sync file” first.' };
   try {
     if (handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+      if (!interactive) {
+        return { ok: false, needsPermission: true, message: 'Automatic sync is paused: the browser needs you to allow access to the sync file again.' };
+      }
       if (!handle.requestPermission || (await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
         return { ok: false, message: 'Permission to use the sync file was not granted.' };
       }
