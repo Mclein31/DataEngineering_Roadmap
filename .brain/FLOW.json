@@ -300,6 +300,30 @@
    "file": "academy/src/state/sync.ts"
   },
   {
+   "id": "svc.autosync",
+   "label": "Automatic sync",
+   "kind": "service",
+   "layer": "backend",
+   "detail": "Syncs with the connected sync file once at app start, a few seconds after each learner change, and when the page is hidden or closed; runs one sync at a time and pauses when file access lapses.",
+   "file": "academy/src/state/autoSync.ts"
+  },
+  {
+   "id": "dec.syncperm",
+   "label": "File access granted?",
+   "kind": "decision",
+   "layer": "backend",
+   "detail": "An automatic sync never asks for permission (browsers only allow that during a click); if access has lapsed it pauses until the learner clicks resume or Sync now.",
+   "file": "academy/src/state/sync.ts"
+  },
+  {
+   "id": "app.syncpaused",
+   "label": "Sync paused button",
+   "kind": "component",
+   "layer": "frontend",
+   "detail": "Top bar button shown only while automatic sync is paused; the click lets the browser ask for file access again.",
+   "file": "academy/src/components/layout/TopBar.tsx"
+  },
+  {
    "id": "svc.sw",
    "label": "Offline service worker",
    "kind": "service",
@@ -733,6 +757,36 @@
    "label": "reads and writes"
   },
   {
+   "from": "st.progress",
+   "to": "svc.autosync",
+   "label": "learner change"
+  },
+  {
+   "from": "svc.autosync",
+   "to": "dec.syncperm",
+   "label": "sync"
+  },
+  {
+   "from": "dec.syncperm",
+   "to": "svc.sync",
+   "label": "yes: read, merge, write"
+  },
+  {
+   "from": "dec.syncperm",
+   "to": "app.syncpaused",
+   "label": "no: paused"
+  },
+  {
+   "from": "app.syncpaused",
+   "to": "svc.autosync",
+   "label": "click: resume"
+  },
+  {
+   "from": "app.profile",
+   "to": "svc.autosync",
+   "label": "connect, sync now, disconnect"
+  },
+  {
    "from": "svc.python",
    "to": "ext.cdn",
    "label": "loads Pyodide once"
@@ -954,6 +1008,19 @@
     "app.profile",
     "svc.sync",
     "ext.syncfile"
+   ]
+  },
+  {
+   "name": "Academy: automatic sync and resume",
+   "steps": [
+    "learner",
+    "app.dashboard",
+    "app.learn",
+    "st.progress",
+    "svc.autosync",
+    "dec.syncperm",
+    "app.syncpaused",
+    "svc.autosync"
    ]
   },
   {
