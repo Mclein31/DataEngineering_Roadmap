@@ -221,3 +221,14 @@ Progress is stored per address. In headed Chrome, `http://localhost` was never g
 ### Consequences
 Learners who used `localhost` must export their progress there and import it at `127.0.0.1` (the storage panel says so).
 
+
+## 2026-12-05 — Daily study address moves to Vercel (static, still no backend)
+
+### Decision
+Deploy the built academy as static files to Vercel: https://data-engineering-academy-iota.vercel.app (project `data-engineering-academy`, config in `academy/vercel.json`, deployed with `npx vercel deploy --prod` from `academy/`). This supersedes http://127.0.0.1:4173 as the daily study address; the local preview stays for development. No backend: the 2026-12-02 local-first decision still holds.
+
+### Reason
+At an http address Chromium never counts an installed app toward persistent storage, and the learner had to run `npm run preview` before every session. An https origin fixes both and lets the Mac and the Linux laptop open the same address without a Node setup. A backend would only add live cross-device sync, which the sync file already covers, at the cost of accounts, a database and hosting to secure.
+
+### Consequences
+Progress is per address, so this is a fresh start (the learner was at 0 XP when it moved). The lessons are public to anyone with the link; progress stays in the learner's browser. `@types/node` is now a declared devDependency: the type-check had only passed on the Mac because of a stray `~/node_modules/@types/node`. Deploys are manual until the GitHub repo is connected in Vercel.
